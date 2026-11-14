@@ -26,6 +26,7 @@ Copy-Item (Join-Path $ProjectDir "templates") $UpdateDir -Recurse -Force
 Copy-Item $StaticDir $UpdateDir -Recurse -Force
 Copy-Item (Join-Path $ProjectDir "optimize_existing_video.ps1") $UpdateDir -Force
 Copy-Item (Join-Path $ProjectDir "google_drive_deploy.example.json") $UpdateDir -Force
+Copy-Item (Join-Path $ProjectDir "song_data_sync.example.json") $UpdateDir -Force
 
 if (-not $FrontendOnly) {
     $Python = Join-Path $ProjectDir ".venv\Scripts\python.exe"

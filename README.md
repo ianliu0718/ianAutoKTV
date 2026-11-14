@@ -112,6 +112,8 @@ python -m unittest discover -s tests
 
 完整更新需一併更新執行檔及其相依檔案；不要覆蓋使用者的 `ktv_songs` 或模型資料。修改 `main.py`、FFmpeg／模型流程或打包設定時，不可只替換前端檔案。
 
+更新包會附上 `google_drive_deploy.example.json` 與 `song_data_sync.example.json` 設定範本；複製範本並另行填入部署設定，不要將實際憑證提交至版本庫。
+
 雲端入口為 `render_app:application`，Render 依 `render.yaml` 安裝 `requirements-render.txt` 並啟動；部署及機密環境變數設定請參閱 [RENDER_DEPLOY.md](./RENDER_DEPLOY.md)。
 
 ## 後續交接
