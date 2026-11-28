@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" (
 	echo 找不到 .venv\Scripts\python.exe
-	echo 請確認這是完整的 OpenKTV 專案資料夾。
+	echo 請確認這是完整的 ianAutoKTV 專案資料夾。
 	pause
 	exit /b 1
 )

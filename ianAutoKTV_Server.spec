@@ -1,4 +1,4 @@
-# PyInstaller build specification for OpenKTV-AI
+# PyInstaller build specification for ianAutoKTV
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 

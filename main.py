@@ -640,9 +640,9 @@ PORT = int(os.environ.get('PORT', '5000'))
 TLS_CERT_PATH = os.path.join(BASE_DIR, "ktv-local.crt")
 TLS_KEY_PATH = os.path.join(BASE_DIR, "ktv-local.key")
 SERVER_ERROR_LOG_PATH = os.path.join(BASE_DIR, "server-error.log")
-FIREWALL_RULE_NAME = "OpenKTV HTTPS 5000"
-PRIVATE_FIREWALL_RULE_NAME = "OpenKTV HTTPS 5000 Private"
-PROGRAM_FIREWALL_RULE_NAME = "OpenKTV Server Private Application"
+FIREWALL_RULE_NAME = "ianAutoKTV HTTPS 5000"
+PRIVATE_FIREWALL_RULE_NAME = "ianAutoKTV HTTPS 5000 Private"
+PROGRAM_FIREWALL_RULE_NAME = "ianAutoKTV Server Private Application"
 
 def _certificate_is_current():
     """確認既有憑證仍有效、私鑰配對，且 SAN 包含目前 LAN IP。"""

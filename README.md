@@ -72,7 +72,6 @@ YouTube
 使用專案既有 Windows Python 虛擬環境與本機所需的 FFmpeg、Spleeter。於專案根目錄啟動本機／區域網路版：
 
 ```powershell
-cd "D:\Buff\Cursor資料夾\OpenKTV-ianAuto360"
 .\.venv\Scripts\Activate.ps1
 python main.py
 ```
@@ -82,7 +81,6 @@ python main.py
 本機測試 Render 房間版及 NAS 歌庫：
 
 ```powershell
-cd "D:\Buff\Cursor資料夾\OpenKTV-ianAuto360"
 $env:QNAP_SHARE_URL = "<QNAP 分享連結>"
 $env:QNAP_SHARE_PASSWORD = "<QNAP 分享密碼>"
 .\.venv\Scripts\python.exe render_app.py
