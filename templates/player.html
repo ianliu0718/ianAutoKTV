@@ -520,6 +520,53 @@
             return String(text || '').replace(/<[^>]*>/g, '').split(/\r?\n/).filter(Boolean);
         }
 
+        function parseSubtitleTimestamp(timestamp) {
+            const match = String(timestamp).match(/^(\d{2,}):(\d{2}):(\d{2})\.(\d{3})$/);
+            if (!match) return NaN;
+            return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4]) / 1000;
+        }
+
+        function getSubtitleWordTimings(cue) {
+            if (!cue) return [];
+            const text = String(cue.text || '');
+            const timestampPattern = /<(\d{2,}:\d{2}:\d{2}\.\d{3})>/g;
+            const words = [];
+            let cursor = 0;
+            let wordStart = cue.startTime;
+            for (const match of text.matchAll(timestampPattern)) {
+                const wordText = text.slice(cursor, match.index).replace(/<[^>]*>/g, '').trim();
+                const wordEnd = parseSubtitleTimestamp(match[1]);
+                if (wordText && Number.isFinite(wordEnd) && wordStart < wordEnd && wordEnd <= cue.endTime) {
+                    words.push({ text: wordText, start: wordStart, end: wordEnd });
+                }
+                if (Number.isFinite(wordEnd)) wordStart = wordEnd;
+                cursor = match.index + match[0].length;
+            }
+            const wordText = text.slice(cursor).replace(/<[^>]*>/g, '').trim();
+            if (wordText && wordStart < cue.endTime) words.push({ text: wordText, start: wordStart, end: cue.endTime });
+            return words;
+        }
+
+        function getSubtitleCueProgress(cue, currentTime) {
+            const words = getSubtitleWordTimings(cue);
+            if (words.length) {
+                const totalCharacters = words.reduce((total, word) => total + Array.from(word.text).length, 0);
+                if (totalCharacters > 0) {
+                    let highlightedCharacters = 0;
+                    words.forEach((word) => {
+                        const wordLength = Array.from(word.text).length;
+                        if (currentTime >= word.end) highlightedCharacters += wordLength;
+                        else if (currentTime > word.start && word.end > word.start) {
+                            highlightedCharacters += wordLength * Math.max(0, Math.min(1, (currentTime - word.start) / (word.end - word.start)));
+                        }
+                    });
+                    return Math.max(0, Math.min(1, highlightedCharacters / totalCharacters));
+                }
+            }
+            const duration = cue.endTime - cue.startTime;
+            return duration > 0 ? Math.max(0, Math.min(1, (currentTime - cue.startTime) / duration)) : 0;
+        }
+
         function getSubtitleSlots() {
             const cues = subtitleTrack.track.cues;
             if (!cues) return [];
@@ -621,9 +668,7 @@
             const cueIndex = currentCue ? getSubtitleCueIndex(currentCue) : -1;
             const activeLine = ktvSubtitle.querySelectorAll('.subtitle-line')[renderedSubtitleActiveLineIndex];
             if (currentCue && activeLine) {
-                const duration = currentCue.endTime - currentCue.startTime;
-                const progress = duration > 0 ? Math.max(0, Math.min(1, (video.currentTime - currentCue.startTime) / duration)) : 0;
-                activeLine.style.setProperty('--subtitle-progress', `${progress * 100}%`);
+                activeLine.style.setProperty('--subtitle-progress', `${getSubtitleCueProgress(currentCue, video.currentTime) * 100}%`);
             }
             requestSubtitleHighlightProgress();
         }
@@ -664,8 +709,7 @@
                 displayLines = currentSubtitleMode === 2 ? [''] : ['', ''];
             } else if (plainLyrics && currentLines.length > 1 && currentSubtitleMode >= 3) {
                 displayLines = currentLines.slice(0, 2);
-                const duration = currentSlot.endTime - currentSlot.startTime;
-                currentProgress = duration > 0 ? Math.max(0, Math.min(1, (video.currentTime - currentSlot.startTime) / duration)) : 0;
+                currentProgress = currentCue ? getSubtitleCueProgress(currentCue, video.currentTime) : 0;
             } else if (currentSubtitleMode >= 3) {
                 const nextSlot = slots[currentSlot.index + 1];
                 const nextText = nextSlot ? nextSlot.text : '';
@@ -684,8 +728,7 @@
                     displayLines = nextText ? [currentText, nextText] : [currentText];
                     activeLineIndex = 0;
                 }
-                const duration = currentSlot.endTime - currentSlot.startTime;
-                currentProgress = currentSlot.cue && duration > 0 ? Math.max(0, Math.min(1, (video.currentTime - currentSlot.startTime) / duration)) : 0;
+                currentProgress = currentSlot.cue ? getSubtitleCueProgress(currentCue, video.currentTime) : 0;
             }
             renderedSubtitleActiveLineIndex = activeLineIndex;
             displayLines.splice(2);

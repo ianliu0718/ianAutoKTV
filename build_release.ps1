@@ -37,9 +37,12 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }
 
 Copy-Item (Join-Path $ProjectDir "templates") $DistDir -Recurse -Force
 Copy-Item (Join-Path $ProjectDir "static") $DistDir -Recurse -Force
+Copy-Item (Join-Path $ProjectDir "subtitle_worker") $DistDir -Recurse -Force
 Copy-Item (Join-Path $ProjectDir "pretrained_models") $DistDir -Recurse -Force
 Copy-Item (Join-Path $ProjectDir "ffmpeg") $DistDir -Recurse -Force
 Copy-Item (Join-Path $ProjectDir "google_drive_deploy.example.json") $DistDir -Force
+Copy-Item (Join-Path $ProjectDir "setup_subtitle_ai.ps1") $DistDir -Force
+Copy-Item (Join-Path $ProjectDir "requirements-subtitle-ai.txt") $DistDir -Force
 $ScipySpecial = Join-Path $ProjectDir ".venv\Lib\site-packages\scipy\special\cython_special.cp38-win_amd64.pyd"
 if (Test-Path $ScipySpecial) {
     $ScipyTarget = Join-Path $DistDir "_internal\scipy\special"

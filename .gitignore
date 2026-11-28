@@ -25,6 +25,7 @@ yarn-error.log*
 
 # 忽略本地輸出
 .venv/
+.subtitle-ai-venv/
 build/
 dist/
 

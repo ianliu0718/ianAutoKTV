@@ -75,6 +75,7 @@ import threading
 import socket
 import json
 import time
+import tempfile
 import unicodedata
 import webbrowser
 import ipaddress
@@ -106,6 +107,16 @@ if getattr(sys, 'frozen', False):
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+SUBTITLE_AI_PYTHON = os.environ.get(
+    'IANAUTOKTV_SUBTITLE_PYTHON',
+    os.path.join(
+        BASE_DIR,
+        '.subtitle-ai-venv',
+        'Scripts' if os.name == 'nt' else 'bin',
+        'python.exe' if os.name == 'nt' else 'python',
+    ),
+)
+SUBTITLE_AI_WORKER = os.path.join(BASE_DIR, 'subtitle_worker', 'worker.py')
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 STICKERS_DIR = os.path.join(BASE_DIR, "static", "stickers")
 STICKER_EXTENSIONS = {'.gif', '.webp', '.png'}
@@ -1650,6 +1661,61 @@ def parse_vtt_timestamp(timestamp):
     hours, minutes, seconds, milliseconds = match.groups()
     return (int(hours or 0) * 3600) + (int(minutes) * 60) + int(seconds) + int(milliseconds) / 1000
 
+def _parse_vtt_inline_words(text, cue_start, cue_end):
+    """Read optional WebVTT inline timestamps as word timings."""
+    timestamp_pattern = re.compile(r'<(\d{2}:\d{2}:\d{2}\.\d{3})>')
+    matches = list(timestamp_pattern.finditer(text))
+    if not matches:
+        return []
+    words = []
+    cursor = 0
+    word_start = cue_start
+    for match in matches:
+        word_text = re.sub(r'<[^>]*>', '', text[cursor:match.start()]).strip()
+        try:
+            word_end = parse_vtt_timestamp(match.group(1))
+        except ValueError:
+            cursor = match.end()
+            continue
+        if word_text and word_start < word_end <= cue_end:
+            words.append({
+                'text': word_text,
+                'start': word_start,
+                'end': word_end,
+                'confidence': None,
+            })
+        word_start = word_end
+        cursor = match.end()
+    word_text = re.sub(r'<[^>]*>', '', text[cursor:]).strip()
+    if word_text and word_start < cue_end:
+        words.append({
+            'text': word_text,
+            'start': word_start,
+            'end': cue_end,
+            'confidence': None,
+        })
+    return words
+
+def _decode_ai_cue_metadata(identifier):
+    """Decode OpenKTV's optional cue metadata without affecting ordinary VTT cues."""
+    prefix = 'KTVAI:'
+    if not identifier.startswith(prefix):
+        return {}
+    encoded = identifier[len(prefix):]
+    try:
+        encoded += '=' * (-len(encoded) % 4)
+        metadata = json.loads(base64.urlsafe_b64decode(encoded).decode('utf-8'))
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return metadata if isinstance(metadata, dict) else {}
+
+def _encode_ai_cue_metadata(confidence, words):
+    metadata = {'confidence': confidence, 'words': words}
+    encoded = base64.urlsafe_b64encode(
+        json.dumps(metadata, ensure_ascii=False, separators=(',', ':')).encode('utf-8'),
+    ).decode('ascii').rstrip('=')
+    return f'KTVAI:{encoded}'
+
 def parse_vtt_cues(content):
     """Parse simple WebVTT cues used by the KTV lyric editor."""
     lines = content.replace('\r\n', '\n').replace('\r', '\n').split('\n')
@@ -1660,6 +1726,7 @@ def parse_vtt_cues(content):
         if '-->' not in line:
             index += 1
             continue
+        timing_line_index = index
         start_text, end_text = [part.strip().split(' ', 1)[0] for part in line.split('-->', 1)]
         try:
             start = parse_vtt_timestamp(start_text)
@@ -1668,15 +1735,245 @@ def parse_vtt_cues(content):
             index += 1
             continue
         index += 1
-        text_lines = []
+        raw_text_lines = []
         while index < len(lines) and lines[index].strip():
-            text_lines.append(re.sub(r'<[^>]*>', '', lines[index].strip()))
+            raw_text_lines.append(lines[index].strip())
             index += 1
-        text = '\n'.join(text_lines).strip()
+        raw_text = '\n'.join(raw_text_lines)
+        text = re.sub(r'<[^>]*>', '', raw_text).strip()
         if text and end > start:
-            cues.append({'start': start, 'end': end, 'text': text})
+            identifier = lines[timing_line_index - 1].strip() if timing_line_index else ''
+            metadata = _decode_ai_cue_metadata(identifier)
+            words = metadata.get('words')
+            if not isinstance(words, list):
+                words = _parse_vtt_inline_words(raw_text, start, end)
+            cue = {'start': start, 'end': end, 'text': text}
+            if words:
+                cue['words'] = words
+            if isinstance(metadata.get('confidence'), (int, float)):
+                cue['confidence'] = metadata['confidence']
+            cues.append(cue)
         index += 1
     return cues
+
+def _subtitle_ai_python_ready():
+    return os.path.isfile(SUBTITLE_AI_PYTHON) and os.path.isfile(SUBTITLE_AI_WORKER)
+
+def _run_subtitle_ai_worker(command, payload=None, timeout=3600):
+    if not os.path.isfile(SUBTITLE_AI_PYTHON):
+        raise RuntimeError('找不到字幕 AI Python 環境，請先執行 setup_subtitle_ai.ps1。')
+    if not os.path.isfile(SUBTITLE_AI_WORKER):
+        raise RuntimeError('找不到字幕 AI worker，請確認 subtitle_worker 資料夾存在。')
+    try:
+        result = subprocess.run(
+            [SUBTITLE_AI_PYTHON, SUBTITLE_AI_WORKER, command],
+            input=json.dumps(payload or {}, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=timeout,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError('字幕 AI 處理逾時，請稍後重試或選擇較小的 Whisper 模型。') from error
+    except OSError as error:
+        raise RuntimeError(f'無法啟動字幕 AI worker：{error}') from error
+    try:
+        response = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        detail = (result.stderr or result.stdout or 'worker 未提供錯誤訊息').strip()[-1000:]
+        raise RuntimeError(f'字幕 AI worker 回傳格式錯誤：{detail}') from error
+    if result.returncode or not isinstance(response, dict) or not response.get('success'):
+        detail = response.get('error', '') if isinstance(response, dict) else ''
+        detail = detail or (result.stderr or 'worker 未提供錯誤訊息').strip()[-1000:]
+        raise RuntimeError(f'字幕 AI 處理失敗：{detail}')
+    return response
+
+def _extract_subtitle_audio(song_path, output_path):
+    """Extract mono speech audio, preferring the tagged vocal stem when present."""
+    ffmpeg_dir = get_ffmpeg_location()
+    ffmpeg_path = os.path.join(ffmpeg_dir, 'ffmpeg.exe') if ffmpeg_dir else shutil.which('ffmpeg')
+    if not ffmpeg_path or not os.path.isfile(ffmpeg_path):
+        raise RuntimeError('找不到 FFmpeg，無法擷取字幕辨識音訊。')
+    command = [
+        ffmpeg_path, '-hide_banner', '-loglevel', 'error', '-y', '-i', song_path,
+        '-map', '0:a:0', '-vn', '-sn', '-dn',
+    ]
+    if _has_separated_vocal_track(ffmpeg_path, song_path):
+        command.extend(['-af', 'pan=mono|c0=c2'])
+    else:
+        command.extend(['-ac', '1'])
+    command.extend(['-ar', '16000', '-c:a', 'pcm_s16le', output_path])
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=300,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError('擷取歌曲人聲音訊逾時。') from error
+    except OSError as error:
+        raise RuntimeError(f'無法執行 FFmpeg：{error}') from error
+    if result.returncode or not os.path.isfile(output_path):
+        detail = (result.stderr or 'FFmpeg 未產生音訊檔').strip()[-1000:]
+        raise RuntimeError(f'擷取歌曲人聲音訊失敗：{detail}')
+
+def _normalize_subtitle_ai_segments(segments):
+    if not isinstance(segments, list) or not segments:
+        raise ValueError('Whisper 沒有回傳可用的歌詞時間軸。')
+    normalized = []
+    for index, segment in enumerate(segments, start=1):
+        if not isinstance(segment, dict):
+            raise ValueError(f'第 {index} 段 AI 歌詞格式錯誤。')
+        text = str(segment.get('text', '')).strip()
+        try:
+            start = float(segment.get('start'))
+            end = float(segment.get('end'))
+        except (TypeError, ValueError):
+            raise ValueError(f'第 {index} 段 AI 歌詞時間格式錯誤。')
+        if not text or not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
+            raise ValueError(f'第 {index} 段 AI 歌詞內容或時間無效。')
+        words = []
+        for word in segment.get('words') or []:
+            if not isinstance(word, dict):
+                raise ValueError(f'第 {index} 段逐字資料格式錯誤。')
+            word_text = str(word.get('text', ''))
+            try:
+                word_start = float(word.get('start'))
+                word_end = float(word.get('end'))
+            except (TypeError, ValueError):
+                raise ValueError(f'第 {index} 段逐字時間格式錯誤。')
+            if not word_text.strip() or not math.isfinite(word_start) or not math.isfinite(word_end):
+                raise ValueError(f'第 {index} 段逐字內容或時間無效。')
+            if word_start < start or word_end > end or word_end <= word_start:
+                raise ValueError(f'第 {index} 段逐字時間超出歌詞範圍。')
+            confidence = word.get('confidence')
+            if confidence is not None:
+                try:
+                    confidence = float(confidence)
+                except (TypeError, ValueError):
+                    raise ValueError(f'第 {index} 段逐字信心分數格式錯誤。')
+                if not math.isfinite(confidence) or not 0 <= confidence <= 1:
+                    raise ValueError(f'第 {index} 段逐字信心分數無效。')
+            words.append({
+                'text': word_text,
+                'start': word_start,
+                'end': word_end,
+                'confidence': confidence,
+            })
+        confidence_values = [word['confidence'] for word in words if word['confidence'] is not None]
+        confidence = segment.get('confidence')
+        if confidence is not None:
+            try:
+                confidence = float(confidence)
+            except (TypeError, ValueError):
+                raise ValueError(f'第 {index} 段信心分數格式錯誤。')
+            if not math.isfinite(confidence) or not 0 <= confidence <= 1:
+                raise ValueError(f'第 {index} 段信心分數無效。')
+        if confidence is None and confidence_values:
+            confidence = sum(confidence_values) / len(confidence_values)
+        if normalized and start < normalized[-1]['start']:
+            raise ValueError('Whisper 回傳的歌詞段落順序錯誤。')
+        normalized.append({
+            'text': text,
+            'start': start,
+            'end': end,
+            'words': words,
+            'confidence': confidence,
+        })
+    return normalized
+
+@app.route('/api/subtitles/ai/status')
+def subtitle_ai_status():
+    if not _subtitle_ai_python_ready():
+        return json.dumps({
+            'success': True,
+            'ready': False,
+            'message': '尚未安裝字幕 AI。請在 OpenKTV 資料夾執行 setup_subtitle_ai.ps1。',
+        }, ensure_ascii=False)
+    try:
+        result = _run_subtitle_ai_worker('check', timeout=30)
+        return json.dumps({
+            'success': True,
+            'ready': True,
+            'message': result.get('message', '字幕 AI 已就緒。'),
+        }, ensure_ascii=False)
+    except RuntimeError as error:
+        return json.dumps({
+            'success': True,
+            'ready': False,
+            'message': str(error),
+        }, ensure_ascii=False)
+
+def _run_subtitle_ai_for_song(song_filename, command, payload):
+    safe_filename = os.path.basename(str(song_filename or '').strip())
+    if not safe_filename.lower().endswith('.mp4'):
+        raise ValueError('請選擇有效的本機 MP4 歌曲。')
+    song_path = os.path.join(SONGS_DIR, safe_filename)
+    if not os.path.isfile(song_path):
+        raise ValueError('字幕 AI 目前只能處理歌曲資料夾中的本機歌曲。')
+    with tempfile.TemporaryDirectory(prefix='subtitle_ai_') as job_dir:
+        audio_path = os.path.join(job_dir, 'vocal.wav')
+        _extract_subtitle_audio(song_path, audio_path)
+        worker_payload = dict(payload)
+        worker_payload['audio_path'] = audio_path
+        result = _run_subtitle_ai_worker(command, worker_payload)
+    return _normalize_subtitle_ai_segments(result.get('segments'))
+
+@app.route('/api/subtitles/ai/transcribe', methods=['POST'])
+def transcribe_subtitle_ai():
+    data = request.get_json(silent=True) or {}
+    model = str(data.get('model', 'base')).strip()
+    language = str(data.get('language', 'zh')).strip()
+    if model not in {'tiny', 'base', 'small', 'medium', 'large-v3'}:
+        return json.dumps({'success': False, 'error': '不支援的 Whisper 模型。'}, ensure_ascii=False), 400
+    if language not in {'zh', 'en', 'ja', 'ko', 'auto'}:
+        return json.dumps({'success': False, 'error': '不支援的辨識語言。'}, ensure_ascii=False), 400
+    try:
+        segments = _run_subtitle_ai_for_song(
+            data.get('song'),
+            'transcribe',
+            {'model': model, 'language': language},
+        )
+        return json.dumps({'success': True, 'segments': segments}, ensure_ascii=False)
+    except (ValueError, RuntimeError) as error:
+        status_code = 400 if isinstance(error, ValueError) else 500
+        return json.dumps({'success': False, 'error': str(error)}, ensure_ascii=False), status_code
+
+@app.route('/api/subtitles/ai/align', methods=['POST'])
+def align_subtitle_ai():
+    data = request.get_json(silent=True) or {}
+    model = str(data.get('model', 'base')).strip()
+    language = str(data.get('language', 'zh')).strip()
+    lyrics = data.get('lyrics')
+    if model not in {'tiny', 'base', 'small', 'medium', 'large-v3'}:
+        return json.dumps({'success': False, 'error': '不支援的 Whisper 模型。'}, ensure_ascii=False), 400
+    if language not in {'zh', 'en', 'ja', 'ko'}:
+        return json.dumps({'success': False, 'error': '重新對時需要選擇中文、英文、日文或韓文。'}, ensure_ascii=False), 400
+    if not isinstance(lyrics, list) or not lyrics or len(lyrics) > 500:
+        return json.dumps({'success': False, 'error': '請提供 1 到 500 行歌詞重新對時。'}, ensure_ascii=False), 400
+    lines = [str(line).strip() for line in lyrics]
+    if any(not line or len(line) > 500 for line in lines) or sum(map(len, lines)) > 30000:
+        return json.dumps({'success': False, 'error': '重新對時的歌詞不可空白、每行最多 500 字，且總字數不可超過 30,000。'}, ensure_ascii=False), 400
+    try:
+        segments = _run_subtitle_ai_for_song(
+            data.get('song'),
+            'align',
+            {'model': model, 'language': language, 'lyrics': '\n'.join(lines)},
+        )
+        if len(segments) != len(lines):
+            raise ValueError('AI 回傳的段落數與歌詞行數不同，未套用結果；請減少空白或合併過短的歌詞行後重試。')
+        for line, segment in zip(lines, segments):
+            segment['text'] = line
+        return json.dumps({'success': True, 'segments': segments}, ensure_ascii=False)
+    except (ValueError, RuntimeError) as error:
+        status_code = 400 if isinstance(error, ValueError) else 500
+        return json.dumps({'success': False, 'error': str(error)}, ensure_ascii=False), status_code
 
 @app.route('/api/subtitles/manual')
 def get_manual_subtitle():
@@ -2215,7 +2512,49 @@ def save_manual_subtitle():
             return json.dumps({'success': False, 'error': f'第 {cue_index} 筆歌詞時間必須是有限數值'}, ensure_ascii=False), 400
         if not text or start < 0 or end <= start:
             return json.dumps({'success': False, 'error': f'第 {cue_index} 筆歌詞內容或時間範圍無效'}, ensure_ascii=False), 400
-        normalized_cues.append((start, end, text))
+        confidence = cue.get('confidence')
+        if confidence is not None:
+            try:
+                confidence = float(confidence)
+            except (TypeError, ValueError):
+                return json.dumps({'success': False, 'error': f'第 {cue_index} 筆歌詞信心分數格式錯誤'}, ensure_ascii=False), 400
+            if not math.isfinite(confidence) or not 0 <= confidence <= 1:
+                return json.dumps({'success': False, 'error': f'第 {cue_index} 筆歌詞信心分數必須介於 0 和 1'}, ensure_ascii=False), 400
+        raw_words = cue.get('words', [])
+        if not isinstance(raw_words, list):
+            return json.dumps({'success': False, 'error': f'第 {cue_index} 筆逐字時間格式錯誤'}, ensure_ascii=False), 400
+        words = []
+        for word_index, word in enumerate(raw_words, start=1):
+            if not isinstance(word, dict):
+                return json.dumps({'success': False, 'error': f'第 {cue_index} 句第 {word_index} 字資料格式錯誤'}, ensure_ascii=False), 400
+            word_text = str(word.get('text', ''))
+            try:
+                word_start = float(word.get('start'))
+                word_end = float(word.get('end'))
+            except (TypeError, ValueError):
+                return json.dumps({'success': False, 'error': f'第 {cue_index} 句第 {word_index} 字時間格式錯誤'}, ensure_ascii=False), 400
+            word_confidence = word.get('confidence')
+            if word_confidence is not None:
+                try:
+                    word_confidence = float(word_confidence)
+                except (TypeError, ValueError):
+                    return json.dumps({'success': False, 'error': f'第 {cue_index} 句第 {word_index} 字信心分數格式錯誤'}, ensure_ascii=False), 400
+                if not math.isfinite(word_confidence) or not 0 <= word_confidence <= 1:
+                    return json.dumps({'success': False, 'error': f'第 {cue_index} 句第 {word_index} 字信心分數必須介於 0 和 1'}, ensure_ascii=False), 400
+            if (not word_text.strip() or not math.isfinite(word_start) or not math.isfinite(word_end)
+                    or word_start < start or word_end > end or word_end <= word_start):
+                return json.dumps({'success': False, 'error': f'第 {cue_index} 句第 {word_index} 字內容或時間範圍無效'}, ensure_ascii=False), 400
+            words.append({
+                'text': word_text,
+                'start': word_start,
+                'end': word_end,
+                'confidence': word_confidence,
+            })
+        words.sort(key=lambda word: word['start'])
+        for word_index in range(1, len(words)):
+            if words[word_index]['start'] < words[word_index - 1]['end']:
+                return json.dumps({'success': False, 'error': f'第 {cue_index} 句逐字時間不可重疊'}, ensure_ascii=False), 400
+        normalized_cues.append((start, end, text, confidence, words))
     normalized_cues.sort(key=lambda cue: cue[0])
     for index in range(1, len(normalized_cues)):
         if normalized_cues[index][0] < normalized_cues[index - 1][1]:
@@ -2225,8 +2564,18 @@ def save_manual_subtitle():
     try:
         with open(output_path, 'w', encoding='utf-8', newline='\n') as output_file:
             output_file.write('WEBVTT\n\n')
-            for start, end, text in normalized_cues:
-                output_file.write(f'{format_vtt_time(round(start * 1000))} --> {format_vtt_time(round(end * 1000))}\n{text}\n\n')
+            for start, end, text, confidence, words in normalized_cues:
+                if words or confidence is not None:
+                    output_file.write(f'{_encode_ai_cue_metadata(confidence, words)}\n')
+                output_file.write(f'{format_vtt_time(round(start * 1000))} --> {format_vtt_time(round(end * 1000))}\n')
+                if words:
+                    for word_index, word in enumerate(words):
+                        if word_index:
+                            output_file.write(f"<{format_vtt_time(round(word['start'] * 1000))}>")
+                        output_file.write(word['text'])
+                    output_file.write('\n\n')
+                else:
+                    output_file.write(f'{text}\n\n')
         socketio.emit('refresh_list')
         return json.dumps({'success': True, 'filename': output_name}, ensure_ascii=False)
     except OSError as error:
