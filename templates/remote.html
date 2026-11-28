@@ -246,6 +246,58 @@
             padding: 10px 12px;
         }
 
+        .random-play-setting-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 2px 8px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: #333;
+        }
+
+        .random-play-setting-group .setting-button {
+            flex: 1 1 160px;
+            min-height: 42px;
+            min-width: 0;
+            padding: 0;
+            background: transparent;
+        }
+
+        .random-play-affiliation-setting {
+            display: grid;
+            gap: 6px;
+            flex: 0 1 145px;
+            min-width: 120px;
+            padding: 0;
+            color: #ccc;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        #random-play-affiliation-options {
+            position: fixed;
+            top: 0;
+            right: auto;
+            left: 0;
+            z-index: 100;
+            width: max-content;
+            min-width: 0;
+            max-width: calc(100vw - 24px);
+            box-sizing: border-box;
+        }
+
+        #random-play-affiliation-options .category-multi-option {
+            white-space: nowrap;
+            overflow-wrap: normal;
+        }
+
+        #random-play-affiliation-status {
+            margin: 0;
+            color: #ffcc80;
+            font-size: 12px;
+        }
+
         .remote-header {
             position: relative;
             margin-bottom: 10px;
@@ -1253,6 +1305,8 @@
             .settings-trigger {
                 width: 32px;
                 height: 32px;
+                margin: 0;
+                padding: 0;
                 font-size: 16px;
             }
 
@@ -1494,10 +1548,24 @@
                 <input type="checkbox" id="qr-visibility" checked style="width:auto;">
                 顯示播放端 QR Code
             </label>
+            {% if not cloud_mode %}
+            <div class="random-play-setting-group">
+            {% endif %}
             <label class="setting-button">
                 <input type="checkbox" id="random-play" style="width:auto;">
                 無點歌時隨機播歌
             </label>
+            {% if not cloud_mode %}
+            <div class="random-play-affiliation-setting">
+                <details id="random-play-affiliation-filter" class="category-multi-filter">
+                    <summary aria-label="選擇隨機播放歌曲歸屬">歸屬：全部</summary>
+                    <div id="random-play-affiliation-options" class="category-multi-options" role="group"
+                        aria-label="選擇一個或多個隨機播放歌曲歸屬"></div>
+                </details>
+                <p id="random-play-affiliation-status" role="status" aria-live="polite" hidden></p>
+            </div>
+            </div>
+            {% endif %}
             <label class="setting-button">
                 <input type="checkbox" id="screen-wake-lock" checked style="width:auto;">
                 螢幕保持常亮
@@ -1654,9 +1722,13 @@
         let nasLibraryResultCount = 0;
         const qrVisibility = document.getElementById('qr-visibility');
         const randomPlay = document.getElementById('random-play');
+        const randomPlayAffiliationFilter = document.getElementById('random-play-affiliation-filter');
+        const randomPlayAffiliationOptions = document.getElementById('random-play-affiliation-options');
+        const randomPlayAffiliationStatus = document.getElementById('random-play-affiliation-status');
         const screenWakeLock = document.getElementById('screen-wake-lock');
         let screenWakeLockSentinel = null;
         let screenWakeLockEnabled = localStorage.getItem('ktv-screen-wake-lock') !== 'false';
+        let randomPlayCategories = new Set();
 
         /** Requests the browser to keep this phone or tablet screen awake. */
         async function requestScreenWakeLock() {
@@ -2220,6 +2292,7 @@
             }
             setSongList(combined);
             renderCategoryFilters();
+            renderRandomPlayAffiliationOptions();
             filter();
         }
 
@@ -2474,6 +2547,111 @@
 
         randomPlay.addEventListener('change', setRandomPlay);
         socket.on('random_play', updateRandomPlay);
+
+        function renderRandomPlayAffiliationOptions() {
+            if (!randomPlayAffiliationFilter || !randomPlayAffiliationOptions) return;
+            const categories = new Set(sortedSongMetadata.map(({ metadata }) => metadata.affiliation));
+            randomPlayCategories.forEach((category) => categories.add(category));
+            const sortedCategories = [...categories].sort((first, second) => first.localeCompare(second, 'zh-Hant'));
+            randomPlayAffiliationOptions.replaceChildren();
+            sortedCategories.forEach((category) => {
+                const label = document.createElement('label');
+                label.className = 'category-multi-option';
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.value = category;
+                checkbox.checked = randomPlayCategories.has(category);
+                checkbox.addEventListener('change', saveRandomPlayCategories);
+                const text = document.createElement('span');
+                text.textContent = category;
+                label.append(checkbox, text);
+                randomPlayAffiliationOptions.appendChild(label);
+            });
+            randomPlayAffiliationFilter.querySelector('summary').textContent = randomPlayCategories.size
+                ? `歸屬：${randomPlayCategories.size} 項`
+                : '歸屬：全部';
+            positionRandomPlayAffiliationOptions();
+        }
+
+        function positionRandomPlayAffiliationOptions() {
+            if (!randomPlayAffiliationFilter || !randomPlayAffiliationOptions || !randomPlayAffiliationFilter.open) return;
+            const summary = randomPlayAffiliationFilter.querySelector('summary');
+            const anchor = summary.getBoundingClientRect();
+            const viewportWidth = document.documentElement.clientWidth;
+            const viewportHeight = document.documentElement.clientHeight;
+            const margin = 12;
+            const gap = 4;
+            const availableWidth = Math.max(1, viewportWidth - margin * 2);
+            const maxHeight = Math.min(280, viewportHeight * 0.4);
+            const availableAbove = Math.max(0, anchor.top - margin - gap);
+            const availableBelow = Math.max(0, viewportHeight - anchor.bottom - margin - gap);
+            const openAbove = availableBelow < maxHeight && availableAbove > availableBelow;
+            const availableHeight = openAbove ? availableAbove : availableBelow;
+            const menuMaxHeight = Math.max(1, Math.min(maxHeight, availableHeight));
+            const menuWidth = Math.min(
+                availableWidth,
+                Math.max(anchor.width, randomPlayAffiliationOptions.scrollWidth),
+            );
+            randomPlayAffiliationOptions.style.width = `${menuWidth}px`;
+            randomPlayAffiliationOptions.style.minWidth = `${Math.min(anchor.width, menuWidth)}px`;
+            randomPlayAffiliationOptions.style.maxHeight = `${menuMaxHeight}px`;
+            randomPlayAffiliationOptions.style.left = `${Math.max(
+                margin,
+                Math.min(anchor.left, viewportWidth - menuWidth - margin),
+            )}px`;
+            randomPlayAffiliationOptions.style.top = openAbove
+                ? `${Math.max(margin, anchor.top - menuMaxHeight - gap)}px`
+                : `${Math.min(anchor.bottom + gap, viewportHeight - menuMaxHeight - margin)}px`;
+        }
+
+        function updateRandomPlayCategories(data) {
+            randomPlayCategories = new Set(
+                Array.isArray(data && data.categories)
+                    ? data.categories.filter((category) => typeof category === 'string')
+                    : [],
+            );
+            renderRandomPlayAffiliationOptions();
+        }
+
+        function saveRandomPlayCategories() {
+            if (!randomPlayAffiliationOptions) return;
+            randomPlayCategories = new Set(
+                [...randomPlayAffiliationOptions.querySelectorAll('input:checked')].map((input) => input.value),
+            );
+            randomPlayAffiliationFilter.open = false;
+            if (randomPlayAffiliationStatus) {
+                randomPlayAffiliationStatus.hidden = true;
+                randomPlayAffiliationStatus.textContent = '';
+            }
+            renderRandomPlayAffiliationOptions();
+            socket.emit('set_random_play_categories', {
+                categories: [...randomPlayCategories],
+            });
+        }
+
+        socket.on('random_play_categories', updateRandomPlayCategories);
+        socket.on('random_play_categories_error', (data) => {
+            if (!randomPlayAffiliationStatus) return;
+            randomPlayAffiliationStatus.textContent = data && data.error
+                ? data.error
+                : '隨機播放歸屬設定失敗，請重試。';
+            randomPlayAffiliationStatus.hidden = false;
+        });
+        if (randomPlayAffiliationFilter && randomPlayAffiliationOptions) {
+            randomPlayAffiliationFilter.addEventListener('toggle', () => {
+                if (randomPlayAffiliationFilter.open) {
+                    positionRandomPlayAffiliationOptions();
+                    return;
+                }
+                randomPlayAffiliationOptions.style.removeProperty('width');
+                randomPlayAffiliationOptions.style.removeProperty('min-width');
+                randomPlayAffiliationOptions.style.removeProperty('max-height');
+                randomPlayAffiliationOptions.style.removeProperty('left');
+                randomPlayAffiliationOptions.style.removeProperty('top');
+            });
+            window.addEventListener('resize', positionRandomPlayAffiliationOptions);
+            window.addEventListener('scroll', positionRandomPlayAffiliationOptions, true);
+        }
 
         socket.on('subtitle_state', (data) => {
             if (data.filename === currentPlayingFilename) {

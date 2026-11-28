@@ -40,7 +40,7 @@
         #ktv-subtitle .subtitle-line:nth-child(2) { align-self: flex-end; text-align: left; }
         #ktv-subtitle .subtitle-line:only-child { align-self: center; max-width: 90%; text-align: center; }
         #ktv-subtitle .subtitle-text-layer { display: block; white-space: pre-wrap; }
-        #ktv-subtitle .subtitle-char { display: inline-block; animation: none; transform: none; opacity: 1; }
+        #ktv-subtitle .subtitle-char { display: inline-block; white-space: pre; animation: none; transform: none; opacity: 1; }
         #ktv-subtitle.subtitle-mode-single .subtitle-line:not(:first-child) { display: none; }
         #ktv-subtitle.subtitle-mode-single .subtitle-line:first-child { align-self: center; max-width: 90%; text-align: center; }
         #ktv-subtitle.subtitle-mode-single .subtitle-line { min-height: 1.2em; }
@@ -96,7 +96,7 @@
     <div id="ktv-subtitle" aria-live="polite"></div>
     <div id="subtitle-notice" aria-live="polite"></div>
     <div id="engine-status">音訊引擎：尚未啟動</div>
-    <div id="remote-qr"><div id="remote-qr-code"></div><div id="remote-qr-label">房號 {{ room_code }}<br>掃描加入遙控器</div></div>
+    <div id="remote-qr"><div id="remote-qr-code"></div><div id="remote-qr-label">{% if room_code %}房號 {{ room_code }}<br>{% endif %}掃描加入遙控器</div></div>
     <div id="waiting" onclick="initAudioContext()">📺 點擊此處啟動音效引擎：單媒體</div>
     <video id="vid" playsinline webkit-playsinline preload="auto" crossorigin="anonymous">
         <track id="subtitle-track" kind="subtitles" srclang="zh" label="字幕">
@@ -320,7 +320,7 @@
         function createRemoteQrCode() {
             if (typeof QRCode === 'undefined') return;
             new QRCode(remoteQrCode, {
-                text: {{ room_join_url|tojson }},
+                text: {{ room_join_url|tojson }} || `${window.location.origin}/remote`,
                 width: 150,
                 height: 150,
                 colorDark: '#111111',

@@ -3,6 +3,7 @@ const SHEET_NAME = '歌曲資料庫';
 const NOTES_SHEET_NAME = 'KTV-歌曲備註';
 const PLAY_COUNTS_SHEET_NAME = 'KTV-歌曲排行';
 const SONG_FIELDS = ['歌名', '主唱者', '語言', '歌曲代號', '歸屬'];
+const SONG_REQUIRED_FIELDS = ['歌名', '主唱者', '語言', '歌曲代號'];
 const SONG_HEADER = SONG_FIELDS.join('-');
 const NOTES_HEADERS = ['歌曲檔名', '選項', 'Key', '自訂備註', '更新時間'];
 const PLAY_COUNTS_HEADERS = ['歌曲檔名', '播放次數'];
@@ -398,7 +399,7 @@ function getSongs() {
     throw new Error(`找不到標題「${SONG_HEADER}」，請確認欄位名稱及分頁內容。`);
   }
 
-  return values.slice(headerRowIndex + 1)
+  const songs = values.slice(headerRowIndex + 1)
     .map((row) => {
       const parts = String(row[songColumnIndex] == null ? '' : row[songColumnIndex])
         .split('-')
@@ -412,6 +413,13 @@ function getSongs() {
       return song;
     })
     .filter((song) => SONG_FIELDS.some((field) => song[field]));
+
+  return songs.filter(isSongDataIncomplete)
+    .concat(songs.filter((song) => !isSongDataIncomplete(song)));
+}
+
+function isSongDataIncomplete(song) {
+  return SONG_REQUIRED_FIELDS.some((field) => !String(song[field] || '').trim());
 }
 
 function normalizeHeader(value) {

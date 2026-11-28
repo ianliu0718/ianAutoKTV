@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>KTV 雲端歌單</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #1a1a1a;
+      --surface: #242827;
+      --surface-raised: #303634;
+      --line: #454d4a;
+      --text: #f4f6f5;
+      --muted: #aab3af;
+      --accent: #009688;
+      --accent-light: #80cbc4;
+      --warning: #ffcc80;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      margin: 0;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom));
+      background: var(--page);
+      color: var(--text);
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    .app { width: min(100%, 760px); margin: 0 auto; }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 { margin: 0; font-size: 20px; line-height: 1.3; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+
+    button, input, select { font: inherit; }
+
+    button {
+      min-height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent-light);
+      outline-offset: 2px;
+    }
+
+    .refresh-button {
+      flex: 0 0 auto;
+      padding: 8px 12px;
+      background: var(--surface-raised);
+      font-weight: 700;
+    }
+
+    .search-row { display: flex; gap: 7px; margin-top: 12px; }
+
+    .search-row input {
+      width: 100%;
+      min-width: 0;
+      min-height: 46px;
+      padding: 10px 12px;
+      border: 1px solid #555e5a;
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 16px;
+    }
+
+    .clear-button {
+      flex: 0 0 auto;
+      padding: 8px 12px;
+      background: #53636a;
+      font-weight: 700;
+    }
+
+    .filters {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin-top: 8px;
+    }
+
+    .filters select {
+      width: 100%;
+      min-width: 0;
+      min-height: 42px;
+      padding: 8px 10px;
+      border: 1px solid #555e5a;
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .results-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 46px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .sort-button {
+      min-height: 34px;
+      padding: 5px 10px;
+      background: #3d514c;
+      color: #e9f1ee;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .song-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+
+    .song-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+      padding: 11px 10px;
+      border: 1px solid #383f3c;
+      border-radius: 6px;
+      background: var(--surface);
+    }
+
+    .song-info { min-width: 0; }
+    .song-title { overflow-wrap: anywhere; font-size: 15px; font-weight: 700; }
+    .song-meta { display: flex; flex-wrap: wrap; gap: 5px 10px; margin-top: 5px; color: var(--muted); font-size: 12px; }
+    .song-code { color: var(--accent-light); font-weight: 700; }
+    .song-affiliation { color: var(--warning); }
+
+    .copy-button {
+      flex: 0 0 auto;
+      min-width: 76px;
+      padding: 7px 9px;
+      border-color: #287d73;
+      background: #155c54;
+      color: #edfffc;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .empty-state {
+      padding: 28px 14px;
+      border: 1px dashed #4b5551;
+      border-radius: 6px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    .status { min-height: 20px; margin: 8px 0; color: var(--muted); font-size: 13px; }
+    .status.error { color: #ff9d9d; }
+    .toast { position: fixed; right: 14px; bottom: max(18px, env(safe-area-inset-bottom)); left: 14px; z-index: 2; width: fit-content; max-width: calc(100% - 28px); margin: 0 auto; padding: 10px 14px; border: 1px solid #43877e; border-radius: 6px; background: #183d38; color: #edfffc; text-align: center; }
+    [hidden] { display: none !important; }
+
+    @media (min-width: 620px) {
+      body { padding-right: 20px; padding-left: 20px; }
+      .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .song-row { padding: 12px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div>
+        <h1>🎶 KTV 雲端歌單</h1>
+        <p class="subtitle">歌曲資料庫 · Google Sheet</p>
+      </div>
+      <button id="refresh-button" class="refresh-button" type="button" onclick="loadSongs()">↻ 重新整理</button>
+    </header>
+
+    <div class="search-row">
+      <input id="search-input" type="search" autocomplete="off" placeholder="搜尋歌名、主唱者或歌曲代號" aria-label="搜尋歌單" oninput="renderSongs()">
+      <button class="clear-button" type="button" onclick="clearFilters()">清除</button>
+    </div>
+
+    <div class="filters" aria-label="歌單篩選">
+      <select id="length-filter" aria-label="依歌曲字數篩選" onchange="renderSongs()"><option value="">歌曲字數：全部</option></select>
+      <select id="singer-filter" aria-label="依主唱者篩選" onchange="renderSongs()"><option value="">主唱者：全部</option></select>
+      <select id="language-filter" aria-label="依語言篩選" onchange="renderSongs()"><option value="">語言：全部</option></select>
+      <select id="affiliation-filter" aria-label="依歌曲歸屬篩選" onchange="renderSongs()"><option value="">歸屬：全部</option></select>
+    </div>
+
+    <div class="results-bar">
+      <span id="result-count" aria-live="polite">準備載入歌單…</span>
+      <button id="sort-button" class="sort-button" type="button" onclick="toggleSort()">排序：代號 ↓</button>
+    </div>
+
+    <p id="status" class="status" role="status">正在讀取 Google Sheet…</p>
+    <ul id="song-list" class="song-list" aria-live="polite"></ul>
+    <p id="empty-state" class="empty-state" hidden></p>
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script>
+    const SONG_FIELDS = ['歌名', '主唱者', '語言', '歌曲代號', '歸屬'];
+    const SONG_REQUIRED_FIELDS = ['歌名', '主唱者', '語言', '歌曲代號'];
+    const songs = [];
+    let sortByTitle = false;
+    let toastTimer;
+
+    function loadSongs() {
+      const status = document.getElementById('status');
+      const refreshButton = document.getElementById('refresh-button');
+      status.textContent = '正在讀取 Google Sheet…';
+      status.classList.remove('error');
+      refreshButton.disabled = true;
+      google.script.run
+        .withSuccessHandler((rows) => {
+          songs.splice(0, songs.length, ...(Array.isArray(rows) ? rows : []));
+          populateFilters();
+          renderSongs();
+          status.textContent = `資料更新時間：${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}`;
+          refreshButton.disabled = false;
+        })
+        .withFailureHandler((error) => {
+          status.textContent = error && error.message ? error.message : '讀取歌單失敗，請稍後再試。';
+          status.classList.add('error');
+          refreshButton.disabled = false;
+          renderSongs();
+        })
+        .getSongs();
+    }
+
+    function populateFilters() {
+      setFilterOptions('length-filter', '歌曲字數：全部', uniqueValues(songs.map((song) => titleLengthBucket(song['歌名']))));
+      SONG_FIELDS.slice(1).forEach((field) => {
+        const filterId = {
+          '主唱者': 'singer-filter',
+          '語言': 'language-filter',
+          '歸屬': 'affiliation-filter'
+        }[field];
+        if (filterId) setFilterOptions(filterId, `${field}：全部`, uniqueValues(songs.map((song) => song[field])));
+      });
+    }
+
+    function setFilterOptions(id, label, values) {
+      const select = document.getElementById(id);
+      const selectedValue = select.value;
+      select.replaceChildren(new Option(label, ''));
+      values.forEach((value) => select.add(new Option(value, value)));
+      if (values.includes(selectedValue)) select.value = selectedValue;
+    }
+
+    function uniqueValues(values) {
+      return [...new Set(values.map((value) => String(value || '').trim()).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, 'zh-Hant', { numeric: true }));
+    }
+
+    function titleLengthBucket(title) {
+      const length = Array.from(String(title || '')).length;
+      return length ? `${length} 字` : '';
+    }
+
+    function isSongDataIncomplete(song) {
+      return SONG_REQUIRED_FIELDS.some((field) => !String(song[field] || '').trim());
+    }
+
+    function renderSongs() {
+      const query = document.getElementById('search-input').value.trim().toLocaleLowerCase();
+      const selectedLength = document.getElementById('length-filter').value;
+      const selectedSinger = document.getElementById('singer-filter').value;
+      const selectedLanguage = document.getElementById('language-filter').value;
+      const selectedAffiliation = document.getElementById('affiliation-filter').value;
+      const filtered = songs.filter((song) => {
+        const searchText = SONG_FIELDS.map((field) => song[field] || '').join(' ').toLocaleLowerCase();
+        return (!query || searchText.includes(query))
+          && (!selectedLength || titleLengthBucket(song['歌名']) === selectedLength)
+          && (!selectedSinger || song['主唱者'] === selectedSinger)
+          && (!selectedLanguage || song['語言'] === selectedLanguage)
+          && (!selectedAffiliation || song['歸屬'] === selectedAffiliation);
+      });
+
+      filtered.sort((left, right) => {
+        const leftIncomplete = isSongDataIncomplete(left);
+        const rightIncomplete = isSongDataIncomplete(right);
+        if (leftIncomplete !== rightIncomplete) return leftIncomplete ? -1 : 1;
+
+        const leftMissingCode = !String(left['歌曲代號'] || '').trim();
+        const rightMissingCode = !String(right['歌曲代號'] || '').trim();
+        if (leftMissingCode !== rightMissingCode) return leftMissingCode ? -1 : 1;
+
+        const first = sortByTitle ? left['歌名'] : left['歌曲代號'];
+        const second = sortByTitle ? right['歌名'] : right['歌曲代號'];
+        return String(second || '').localeCompare(String(first || ''), 'zh-Hant', { numeric: true, sensitivity: 'base' });
+      });
+
+      const list = document.getElementById('song-list');
+      const fragment = document.createDocumentFragment();
+      filtered.forEach((song) => fragment.appendChild(createSongRow(song)));
+      list.replaceChildren(fragment);
+      document.getElementById('result-count').textContent = `顯示 ${filtered.length.toLocaleString()} 首 / 共 ${songs.length.toLocaleString()} 首`;
+
+      const emptyState = document.getElementById('empty-state');
+      emptyState.hidden = filtered.length > 0;
+      emptyState.textContent = songs.length ? '沒有符合條件的歌曲，試試其他關鍵字或篩選。' : '目前沒有可顯示的歌曲資料。';
+    }
+
+    function createSongRow(song) {
+      const item = document.createElement('li');
+      item.className = 'song-row';
+      const info = document.createElement('div');
+      info.className = 'song-info';
+      const title = document.createElement('div');
+      title.className = 'song-title';
+      title.textContent = `${song['歌名'] || '未命名歌曲'}${song['主唱者'] ? ` - ${song['主唱者']}` : ''}`;
+      const metadata = document.createElement('div');
+      metadata.className = 'song-meta';
+      addMetadata(metadata, song['語言'], 'song-language');
+      addMetadata(metadata, song['歌曲代號'], 'song-code');
+      addMetadata(metadata, song['歸屬'], 'song-affiliation');
+      info.append(title, metadata);
+      item.appendChild(info);
+
+      if (song['歌曲代號']) {
+        const copyButton = document.createElement('button');
+        copyButton.className = 'copy-button';
+        copyButton.type = 'button';
+        copyButton.textContent = '複製代號';
+        copyButton.setAttribute('aria-label', `複製歌曲代號 ${song['歌曲代號']}`);
+        copyButton.addEventListener('click', () => copySongCode(song['歌曲代號']));
+        item.appendChild(copyButton);
+      }
+      return item;
+    }
+
+    function addMetadata(container, value, className) {
+      if (!value) return;
+      const span = document.createElement('span');
+      span.className = className;
+      span.textContent = value;
+      container.appendChild(span);
+    }
+
+    async function copySongCode(code) {
+      try {
+        await navigator.clipboard.writeText(code);
+      } catch (error) {
+        const input = document.createElement('textarea');
+        input.value = code;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        input.remove();
+      }
+      showToast(`已複製歌曲代號：${code}`);
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 1800);
+    }
+
+    function clearFilters() {
+      document.getElementById('search-input').value = '';
+      ['length-filter', 'singer-filter', 'language-filter', 'affiliation-filter'].forEach((id) => {
+        document.getElementById(id).value = '';
+      });
+      renderSongs();
+      document.getElementById('search-input').focus();
+    }
+
+    function toggleSort() {
+      sortByTitle = !sortByTitle;
+      document.getElementById('sort-button').textContent = sortByTitle ? '排序：歌名 ↓' : '排序：代號 ↓';
+      renderSongs();
+    }
+
+    loadSongs();
+  </script>
+</body>
+</html>

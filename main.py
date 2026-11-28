@@ -99,7 +99,7 @@ multiprocessing.set_executable(sys.executable)
 # ==========================================
 # 設定區
 # ==========================================
-APP_VERSION = "v1.1.3.28"
+APP_VERSION = "v1.1.4.0"
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(sys.executable) 
@@ -1137,7 +1137,10 @@ def page_player():
     return render_template(
         'player.html',
         room_code=room_code,
-        room_join_url=f'{request.url_root.rstrip("/")}/join/{room_code}' if room_code else '',
+        room_join_url=(
+            f'{request.url_root.rstrip("/")}/join/{room_code}'
+            if room_code else f'{request.url_root.rstrip("/")}/remote'
+        ),
     )
 
 @app.route('/remote')
@@ -3397,6 +3400,7 @@ subtitle_style_mode = 0
 qr_visible = True
 random_play_enabled = False
 random_play_explicitly_enabled = False
+random_play_categories = set()
 playback_rate = 1.0
 current_pitch = 0
 current_track_mode = 'original'
@@ -3693,6 +3697,12 @@ def can_start_random_song():
     return (time.monotonic() - last_user_action_time) >= 1.5
 
 
+def _song_affiliation(filename):
+    """Return the affiliation suffix used by the song-list category filter."""
+    parts = os.path.splitext(os.path.basename(filename))[0].split('-')
+    return '-'.join(parts[4:]) if len(parts) > 4 else '未標記'
+
+
 """
 以隨機方式補一首歌曲進入播放佇列。
 @returns {boolean} 若成功補播則為 true，否則為 false。
@@ -3732,6 +3742,8 @@ def start_random_song():
             ):
                 songs.append(filename)
                 local_names.add(filename.casefold())
+    if not IANAUTOKTV_CLOUD_MODE and random_play_categories:
+        songs = [filename for filename in songs if _song_affiliation(filename) in random_play_categories]
     if not songs:
         return False
     filename = random.choice(songs)
@@ -3780,6 +3792,9 @@ def handle_connect():
     emit('subtitle_style_mode', {'mode': subtitle_style_mode})
     emit('qr_visibility', {'visible': qr_visible})
     emit('random_play', {'enabled': random_play_enabled})
+    emit('random_play_categories', {
+        'categories': sorted(random_play_categories) if not IANAUTOKTV_CLOUD_MODE else [],
+    })
     emit('seek_correction', {'enabled': seek_correction_enabled})
     emit('engine_status_config', {'debug': engine_debug_enabled})
     emit('apply_effect', {'playback_rate': playback_rate, 'pitch': current_pitch})
@@ -3830,6 +3845,37 @@ def handle_random_play(data):
     random_play_explicitly_enabled = random_play_enabled
     print(f"隨機播放設定：{'開啟' if random_play_enabled else '關閉'}")
     emit('random_play', {'enabled': random_play_enabled}, broadcast=True)
+    if random_play_enabled and not playlist_queue and can_start_random_song():
+        start_random_song()
+
+
+@socketio.on('set_random_play_categories')
+def handle_random_play_categories(data):
+    """Update the local random-play affiliation filter and synchronize remotes."""
+    global random_play_categories
+    if IANAUTOKTV_CLOUD_MODE:
+        return
+    categories = data.get('categories') if isinstance(data, dict) else None
+    if (
+        not isinstance(categories, list)
+        or len(categories) > 50
+        or any(
+            not isinstance(category, str)
+            or not category.strip()
+            or len(category.strip()) > 128
+            for category in categories
+        )
+    ):
+        emit(
+            'random_play_categories_error',
+            {'error': '隨機播放歸屬設定格式無效，請重新選擇。'},
+            to=request.sid,
+        )
+        return
+    random_play_categories = {category.strip() for category in categories}
+    emit('random_play_categories', {
+        'categories': sorted(random_play_categories),
+    }, broadcast=True)
     if random_play_enabled and not playlist_queue and can_start_random_song():
         start_random_song()
 
