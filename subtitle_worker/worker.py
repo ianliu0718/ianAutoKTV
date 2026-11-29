@@ -1,9 +1,17 @@
 import contextlib
 import json
 import sys
+import warnings
 
 
 MODEL_NAMES = {'tiny', 'base', 'small', 'medium', 'large-v3'}
+
+
+def _configure_stdio():
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, 'reconfigure', None)
+        if reconfigure:
+            reconfigure(encoding='utf-8', errors='replace')
 
 
 def _serialize_result(result):
@@ -36,7 +44,8 @@ def _serialize_result(result):
 
 
 def _run(command, payload):
-    with contextlib.redirect_stdout(sys.stderr):
+    warnings.filterwarnings('ignore')
+    with contextlib.redirect_stdout(sys.stderr), contextlib.redirect_stderr(sys.stderr):
         import stable_whisper
         if command == 'check':
             if not hasattr(stable_whisper, 'load_model'):
@@ -76,6 +85,7 @@ def _run(command, payload):
 
 
 def main():
+    _configure_stdio()
     command = sys.argv[1] if len(sys.argv) > 1 else ''
     try:
         payload = json.load(sys.stdin) if command != 'check' else {}

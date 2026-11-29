@@ -19,19 +19,38 @@
         .batch-input { height: 140px; margin-top: 10px; }
         .lyric-editor { display: grid; gap: 10px; margin-top: 10px; }
         /* 歌詞清單很長時固定影片在視窗上方，方便播放中持續對照影像。 */
-        .manual-video-preview { position: sticky; top: 10px; z-index: 5; width: 100%; max-height: 35vh; background: #000; border: 6px solid #fff; border-radius: 5px; box-sizing: border-box; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
-        .lyric-editor video { display: block; width: 100%; max-height: calc(35vh - 12px); object-fit: contain; background: #000; }
-        .manual-lyric-overlay { position: absolute; top: 3%; right: 2%; bottom: 3%; z-index: 2; width: max-content; max-width: none; box-sizing: border-box; overflow: visible; padding: 2% 3%; color: #fff; background: rgba(0,0,0,.68); font-size: var(--manual-lyric-font-size, 12px); font-weight: bold; line-height: 1.12; text-align: right; text-shadow: 1px 1px 3px #000; pointer-events: none; white-space: pre; }
-        .manual-lyric-overlay.manual-mode-general { right: 2%; bottom: 3%; left: auto; display: flex; flex-direction: column; justify-content: flex-start; width: min(48%, 70%); max-width: 70%; height: 94%; overflow: hidden; padding: 2.5% 1.5%; border-radius: 6px; background: rgba(0,0,0,.68); white-space: normal; }
+        .manual-video-preview { position: sticky; top: 10px; z-index: 5; display: flex; justify-content: center; width: 100%; max-height: 35vh; background: #000; border: 6px solid #fff; border-radius: 5px; box-sizing: border-box; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+        .manual-video-stage { position: relative; display: flex; width: fit-content; max-width: 100%; max-height: calc(35vh - 12px); }
+        .manual-video-stage video { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(35vh - 12px); object-fit: contain; background: #000; }
+        .manual-lyric-overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: .16em; box-sizing: border-box; overflow: visible; padding: 0; color: #fff; background: transparent; font-size: var(--manual-lyric-font-size, 12px); font-weight: bold; line-height: 1.2; text-align: center; pointer-events: none; white-space: pre-wrap; }
+        .manual-lyric-overlay.manual-mode-general { top: 3%; right: 2%; bottom: 3%; left: auto; justify-content: flex-start; width: var(--manual-plain-lyrics-width, 48%); min-width: 24%; max-width: 70%; height: 94%; gap: 0; overflow: hidden; padding: 1.4% 1.5%; border-radius: 8px; line-height: 1.12; text-align: right; }
         .manual-plain-track { display: flex; flex: 0 0 auto; flex-direction: column; width: 100%; }
         .manual-plain-line { display: flex; flex: 1 1 0; align-items: center; justify-content: flex-end; min-height: 0; overflow: hidden; text-align: right; white-space: nowrap; }
-        .manual-lyric-overlay.manual-mode-dynamic { top: auto; right: 2%; bottom: 8%; left: 2%; display: flex; flex-direction: column; align-items: center; width: auto; max-width: none; overflow: visible; padding: 0; background: transparent; white-space: normal; }
-        .manual-dynamic-line { position: relative; display: block; width: 50%; max-width: 50%; min-height: 1.2em; color: #fff; font-family: "Arial Rounded MT Bold", "Microsoft JhengHei", sans-serif; font-weight: 900; line-height: 1.2; text-align: right; -webkit-text-stroke: 1px #101820; paint-order: stroke fill; text-shadow: 0 3px 6px rgba(0,0,0,.8); white-space: nowrap; }
+        .manual-lyric-overlay.manual-mode-single,
+        .manual-lyric-overlay.manual-mode-double,
+        .manual-lyric-overlay.manual-mode-gradient { top: auto; right: 0; bottom: 9%; left: 0; align-items: center; width: auto; max-width: none; overflow: visible; padding: 0; white-space: normal; }
+        .manual-dynamic-line { position: relative; display: block; max-width: 50%; color: #fff; text-align: right; }
         .manual-dynamic-line:first-child { align-self: flex-start; text-align: right; }
         .manual-dynamic-line:nth-child(2) { align-self: flex-end; text-align: left; }
         .manual-dynamic-line:only-child { align-self: center; width: 90%; max-width: 90%; text-align: center; }
-        .manual-dynamic-base, .manual-dynamic-highlight { display: block; white-space: nowrap; }
-        .manual-dynamic-highlight { position: absolute; inset: 0; overflow: hidden; color: #ffe66d; clip-path: inset(0 calc(100% - var(--manual-subtitle-progress, 0%)) 0 0); }
+        .manual-dynamic-base { display: block; white-space: pre-wrap; }
+        .manual-dynamic-highlight { position: absolute; inset: 0; display: block; overflow: hidden; color: #ffe66d; white-space: nowrap; clip-path: inset(0 calc(100% - var(--manual-subtitle-progress, 0%)) 0 0); }
+        .manual-lyric-overlay.manual-mode-single .manual-dynamic-line { min-height: 1.2em; }
+        .manual-lyric-overlay.manual-mode-double .manual-dynamic-line,
+        .manual-lyric-overlay.manual-mode-gradient .manual-dynamic-line { width: 50%; max-width: 50%; min-height: 1.2em; flex: 0 0 50%; font-family: "Arial Rounded MT Bold", "Microsoft JhengHei", sans-serif; font-weight: 900; letter-spacing: .02em; -webkit-text-stroke: .045em #101820; paint-order: stroke fill; text-shadow: 0 .09em .18em rgba(0,0,0,.8); }
+        .manual-lyric-overlay.manual-mode-double .manual-dynamic-line,
+        .manual-lyric-overlay.manual-mode-gradient .manual-dynamic-line { white-space: nowrap; }
+        .manual-lyric-overlay.manual-mode-double .manual-dynamic-base,
+        .manual-lyric-overlay.manual-mode-gradient .manual-dynamic-base { width: max-content; white-space: nowrap; }
+        .manual-lyric-overlay.manual-mode-double .manual-dynamic-line:first-child .manual-dynamic-base,
+        .manual-lyric-overlay.manual-mode-gradient .manual-dynamic-line:first-child .manual-dynamic-base { margin-left: auto; }
+        .manual-lyric-overlay.manual-mode-double .manual-dynamic-line:nth-child(2) .manual-dynamic-base,
+        .manual-lyric-overlay.manual-mode-gradient .manual-dynamic-line:nth-child(2) .manual-dynamic-base { margin-right: auto; }
+        .manual-lyric-overlay.manual-mode-gradient .manual-dynamic-highlight { top: .08em; right: auto; bottom: auto; left: .3em; margin: 0; }
+        .manual-lyric-overlay.manual-mode-gradient .manual-dynamic-line:first-child .manual-dynamic-highlight { right: .3em; left: auto; }
+        .manual-lyric-overlay.manual-style-background.manual-mode-general { background: rgba(0,0,0,.62); }
+        .manual-lyric-overlay.manual-style-background:not(.manual-mode-general) .manual-dynamic-line { box-decoration-break: clone; padding: .08em .3em; border-radius: 4px; background: rgba(0,0,0,.62); }
+        .manual-lyric-overlay.manual-style-shadow { text-shadow: 5px 5px 10px #000, -4px -4px 8px #000, 0 0 18px #000; }
         .lyric-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .lyric-actions > button { margin-bottom: 0; }
         .manual-lyric-mode-controls { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; gap: 5px; }
@@ -44,6 +63,8 @@
         .lyric-line-remove { position: absolute; top: 0; right: 0; z-index: 3; width: 18px; height: 18px; margin: 0; padding: 0; border: 1px solid #cfd8dc; border-radius: 50%; background: #fff; color: #90a4ae; font-size: 15px; line-height: 15px; font-weight: normal; transform: translate(50%, -50%); }
         .lyric-line-remove:hover { background: #ffebee; color: #c62828; }
         #manual_lyrics_list li.active { border-color: #FF9800; background: #fff8e8; }
+        #manual_lyrics_list li.alignment-failed,
+        #manual_lyrics_list li.alignment-failed.active { border: 2px solid #c62828; background: #fff0f0; box-shadow: 0 0 0 2px rgba(198,40,40,.18); }
         .lyric-line-time-controls { display: grid; grid-template-columns: 28px 90px 28px; gap: 3px; align-items: center; }
         .lyric-line-time { width: 90px; box-sizing: border-box; padding: 4px; border: 1px solid #ccd5d9; border-radius: 4px; font-family: monospace; color: #607D8B; text-align: center; }
         .lyric-line-time-button { width: 28px; margin: 0; padding: 4px 0; background: #607D8B; font-size: 14px; }
@@ -51,14 +72,37 @@
         .lyric-line-actions button { width: auto; margin: 0; padding: 6px 8px; font-size: 12px; }
         .lyric-line-text-wrap { display: flex; min-width: 0; flex-direction: column; }
         .lyric-line-text-wrap input { margin: 0; }
+        .lyric-line-meta { display: flex; min-width: 0; justify-content: space-between; align-items: center; gap: 6px; }
+        .lyric-line-number { flex: 0 0 auto; color: #607D8B; font-size: 11px; font-weight: 600; white-space: nowrap; }
+        .lyric-line-number.alignment-failed { padding: 1px 5px; border-radius: 3px; color: #8e0000; background: #ffcdd2; font-weight: 700; }
         .lyric-confidence { min-height: 1em; color: #607D8B; font-size: 11px; }
         .lyric-confidence.high { color: #2e7d32; }
         .lyric-confidence.medium { color: #ef6c00; }
         .lyric-confidence.low { color: #c62828; }
         .subtitle-ai-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .subtitle-ai-controls button { margin: 0; }
+        .subtitle-ai-controls .subtitle-ai-action-install { background: #1565c0; }
+        .subtitle-ai-controls .subtitle-ai-action-open { background: #2e7d32; }
+        .subtitle-ai-controls .subtitle-ai-action-close { background: #8e5a22; }
+        .manual-lyric-editor .btn-update:disabled,
+        .subtitle-ai-controls button:disabled { background: #424242; color: #fff; opacity: 1; cursor: not-allowed; }
+        .subtitle-ai-action { display: grid; min-width: 0; gap: 4px; align-content: start; }
+        .subtitle-ai-action-run { grid-column: 1 / -1; }
+        .subtitle-ai-action-reason { color: #c62828; font-size: 12px; font-weight: 600; line-height: 1.35; }
+        .subtitle-ai-action-reason[hidden] { display: none; }
+        .subtitle-ai-action-status { display: block; margin: 0; padding: 6px 8px; border-left: 4px solid #f9a825; border-radius: 3px; color: #6d4c00; background: #fff8e1; font-size: 12px; font-weight: 600; line-height: 1.35; }
+        .subtitle-ai-action-status[hidden] { display: none; }
+        .subtitle-ai-action-status[data-state="error"] { border-left-color: #c62828; color: #8e0000; background: #ffebee; }
+        .subtitle-ai-toggle { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(150px, 0.8fr) minmax(0, 1.2fr); gap: 8px; align-items: center; }
+        .subtitle-ai-toggle small { color: #607D8B; font-size: 12px; line-height: 1.35; }
+        .subtitle-ai-toggle small.unavailable { color: #c62828; }
         .subtitle-ai-controls select { margin: 0; }
         .subtitle-ai-controls button { margin: 0; }
-        #subtitle_ai_status { margin: 0; color: #607D8B; font-size: 13px; }
+        #manual_lyric_status { margin: 0; padding: 10px 12px; border-radius: 5px; line-height: 1.45; }
+        #manual_lyric_status:empty { display: none; }
+        #manual_lyric_status[data-state="warning"] { color: #6d4c00; background: #fff8e1; border: 1px solid #ffca28; border-left: 6px solid #f9a825; font-weight: 600; }
+        #manual_lyric_status[data-state="error"] { color: #8e0000; background: #ffebee; border: 2px solid #c62828; border-left-width: 8px; font-size: 15px; font-weight: 700; }
+        #manual_lyric_status[data-state="error"]::before { content: "⚠ "; font-size: 18px; }
         /* 插入按鈕跨在上下兩行交界，不讓透明插入列形成外框或佔用閱讀空間。 */
         #manual_lyrics_list li.lyric-line-insert { display: flex; justify-content: center; align-items: center; height: 0; margin: -7px 0; padding: 0; border: 0; border-radius: 0; background: transparent; position: relative; z-index: 2; }
         .lyric-line-insert button { width: 18px; height: 14px; margin: 0; padding: 0; border: 1px solid #b0bec5; border-radius: 7px; background: #eceff1; color: #607d8b; font-size: 10px; line-height: 10px; opacity: .7; }
@@ -163,14 +207,21 @@
                 <input type="search" id="manual_lyric_song_search" placeholder="搜尋歌名、歌手、歌曲代號..." autocomplete="off">
                 <select id="manual_lyric_song"><option value="">載入歌曲中...</option></select>
                 <div class="manual-video-preview">
-                    <video id="manual_lyric_video" controls preload="metadata">
-                        <track id="manual_lyric_track" kind="subtitles" srclang="zh" label="歌詞" default>
-                    </video>
-                    <div id="manual_lyric_overlay" class="manual-lyric-overlay" aria-live="polite"></div>
+                    <div class="manual-video-stage">
+                        <video id="manual_lyric_video" controls preload="metadata">
+                            <track id="manual_lyric_track" kind="subtitles" srclang="zh" label="歌詞" default>
+                        </video>
+                        <div id="manual_lyric_overlay" class="manual-lyric-overlay" aria-live="polite"></div>
+                    </div>
                 </div>
                 <div class="lyric-time">目前時間：<span id="manual_lyric_time">00:00.000</span></div>
                 <textarea id="manual_lyric_text" class="subtitle-input" placeholder="沒有既有歌詞時，請在這裡貼上完整歌詞，每行一句"></textarea>
                 <div class="subtitle-ai-controls">
+                    <div class="subtitle-ai-toggle">
+                        <button id="btn_subtitle_ai_open" class="subtitle-ai-action-open" type="button" onclick="toggleSubtitleAi()" disabled>開啟字幕 AI</button>
+                        <small id="subtitle_ai_open_reason" class="unavailable">正在取得字幕 AI 狀態...</small>
+                    </div>
+                    <small id="subtitle_ai_open_note" style="grid-column: 1 / -1; margin-top: -6px; color: #607D8B;">辨識或重新對時時會使用較多 CPU、記憶體、暫存磁碟與處理時間。</small>
                     <select id="subtitle_ai_model" aria-label="Whisper 模型">
                         <option value="base">Whisper Base（建議）</option>
                         <option value="tiny">Whisper Tiny（較快）</option>
@@ -185,10 +236,12 @@
                         <option value="ko">韓文</option>
                         <option value="auto">自動辨識</option>
                     </select>
-                    <button id="btn_subtitle_ai_transcribe" class="btn-update" type="button" onclick="transcribeManualLyrics()" disabled>Whisper 辨識歌詞</button>
-                    <button id="btn_subtitle_ai_align" class="btn-update" type="button" onclick="alignManualLyrics()" disabled>依目前歌詞重新對時</button>
+                    <div class="subtitle-ai-action subtitle-ai-action-run">
+                        <small id="subtitle_ai_run_reason" class="subtitle-ai-action-reason" hidden></small>
+                        <small id="subtitle_ai_align_status" class="subtitle-ai-action-status" role="status" aria-live="polite" hidden></small>
+                        <button id="btn_subtitle_ai_run" class="btn-update" type="button" onclick="runManualSubtitleAi()" disabled>字幕AI</button>
+                    </div>
                 </div>
-                <p id="subtitle_ai_status">正在檢查字幕 AI 環境...</p>
                 <div class="lyric-actions">
                     <div class="manual-lyric-mode-controls">
                         <button class="btn-update" type="button" onclick="adjustManualLyricSize(-1)" aria-label="縮小歌詞" title="縮小歌詞">−</button>
@@ -204,7 +257,7 @@
                 </div>
                 <ol id="manual_lyrics_list"><li>請先貼上完整歌詞並建立歌詞行</li></ol>
                 <button id="btn_save_manual_lyrics" class="btn-update" onclick="saveManualLyrics()">儲存歌詞檔</button>
-                <p id="manual_lyric_status"></p>
+                <p id="manual_lyric_status" role="status" aria-live="polite"></p>
             </div>
         </details>
         <details class="video-converter">
@@ -303,11 +356,13 @@
         const manualLyricsList = document.getElementById('manual_lyrics_list');
         const manualLyricStatus = document.getElementById('manual_lyric_status');
         const manualLyricShiftSeconds = document.getElementById('manual_lyric_shift_seconds');
-        const subtitleAiStatus = document.getElementById('subtitle_ai_status');
+        const subtitleAiOpenButton = document.getElementById('btn_subtitle_ai_open');
+        const subtitleAiOpenReason = document.getElementById('subtitle_ai_open_reason');
         const subtitleAiModel = document.getElementById('subtitle_ai_model');
         const subtitleAiLanguage = document.getElementById('subtitle_ai_language');
-        const subtitleAiTranscribeButton = document.getElementById('btn_subtitle_ai_transcribe');
-        const subtitleAiAlignButton = document.getElementById('btn_subtitle_ai_align');
+        const subtitleAiRunButton = document.getElementById('btn_subtitle_ai_run');
+        const subtitleAiRunReason = document.getElementById('subtitle_ai_run_reason');
+        const subtitleAiAlignStatus = document.getElementById('subtitle_ai_align_status');
         const lyricsProvider = document.getElementById('lyrics_provider');
         const lyricsSong = document.getElementById('lyrics_song');
         const lyricsQuery = document.getElementById('lyrics_query');
@@ -316,11 +371,15 @@
         const lyricsDownloadButton = document.getElementById('btn_lyrics_download');
         const lyricsDownloadStatus = document.getElementById('lyrics_download_status');
         let subtitleAiReady = false;
+        let subtitleAiEnabled = false;
+        let subtitleAiInstalling = false;
+        let subtitleAiBusy = false;
         let manualLyricLines = [];
         // 保存目前預覽模式、空白 cue slot 與動畫狀態，避免播放期間重複重建字幕 DOM。
         let manualLyricMode = 0;
         let manualLyricSizeScale = 1;
         let manualLyricPlainMode = false;
+        let manualLyricStyleMode = 0;
         let manualLyricAnimationFrame = 0;
         let renderedManualLyricSlotIndex = -1;
         let renderedManualLyricMode = -1;
@@ -364,15 +423,67 @@
         /** Checks the optional, isolated Python environment used for Whisper. */
         async function loadSubtitleAiStatus() {
             try {
-                const response = await fetch('/api/subtitles/ai/status');
+                const response = await fetch(`/api/subtitles/ai/status?ts=${Date.now()}`, { cache: 'no-store' });
                 const data = await response.json();
                 if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`);
-                subtitleAiStatus.textContent = data.message;
                 subtitleAiReady = Boolean(data.ready);
-                subtitleAiTranscribeButton.disabled = !subtitleAiReady;
-                subtitleAiAlignButton.disabled = !subtitleAiReady;
+                subtitleAiEnabled = Boolean(data.enabled);
+                subtitleAiInstalling = Boolean(data.installing);
+                subtitleAiOpenButton.disabled = !subtitleAiReady;
+                subtitleAiOpenButton.textContent = subtitleAiEnabled ? '關閉字幕 AI' : '開啟字幕 AI';
+                subtitleAiOpenButton.className = subtitleAiEnabled ? 'subtitle-ai-action-close' : 'subtitle-ai-action-open';
+                if (subtitleAiInstalling) {
+                    subtitleAiOpenReason.textContent = '正在安裝中，請到伺服器視窗等待安裝完成。';
+                    subtitleAiOpenReason.className = 'unavailable';
+                } else if (!subtitleAiReady) {
+                    const installStatus = String(data.install_status || '');
+                    subtitleAiOpenReason.textContent = installStatus === 'failed'
+                        ? '安裝失敗：請到伺服器視窗查看錯誤並重新安裝。'
+                        : '尚未安裝。請到伺服器視窗按「安裝字幕 AI」。';
+                    subtitleAiOpenReason.className = 'unavailable';
+                } else if (subtitleAiEnabled) {
+                    subtitleAiOpenReason.textContent = '已安裝並開啟，可執行辨識與重新對時。';
+                    subtitleAiOpenReason.className = '';
+                } else {
+                    subtitleAiOpenReason.textContent = '已安裝，可按此按鈕開啟字幕 AI。';
+                    subtitleAiOpenReason.className = '';
+                }
+                updateManualLyricAiButtons();
+                subtitleAiModel.disabled = subtitleAiInstalling;
+                subtitleAiLanguage.disabled = subtitleAiInstalling;
+                if (subtitleAiInstalling) {
+                    window.setTimeout(loadSubtitleAiStatus, 3000);
+                }
             } catch (error) {
-                subtitleAiStatus.textContent = `字幕 AI 狀態讀取失敗：${error.message}`;
+                subtitleAiReady = false;
+                subtitleAiEnabled = false;
+                subtitleAiOpenReason.textContent = `無法讀取狀態：${error.message}`;
+                subtitleAiOpenReason.className = 'unavailable';
+                updateManualLyricAiButtons();
+            }
+        }
+
+        // 將狀態載入放在此函式附近立即執行，避免後段頁面初始化發生例外時，
+        // 字幕 AI 持續停在「正在檢查」或預設的「尚未安裝」初始文字。
+        void loadSubtitleAiStatus();
+        window.setTimeout(loadSubtitleAiStatus, 1000);
+
+        async function toggleSubtitleAi() {
+            if (!subtitleAiReady) return;
+            subtitleAiOpenButton.disabled = true;
+            try {
+                const response = await fetch('/api/subtitles/ai/open', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: !subtitleAiEnabled }),
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`);
+                await loadSubtitleAiStatus();
+            } catch (error) {
+                subtitleAiOpenReason.textContent = `開關失敗：${error.message}`;
+                subtitleAiOpenReason.className = 'unavailable';
+                subtitleAiOpenButton.disabled = false;
             }
         }
 
@@ -390,18 +501,66 @@
             return 'low';
         }
 
+        function setManualLyricStatus(message, state = 'info') {
+            manualLyricStatus.textContent = message;
+            manualLyricStatus.dataset.state = state;
+        }
+
+        function setSubtitleAiAlignStatus(message, state = 'warning') {
+            subtitleAiAlignStatus.textContent = message;
+            subtitleAiAlignStatus.dataset.state = state;
+            subtitleAiAlignStatus.hidden = !message;
+        }
+
+        function updateManualLyricAiButtons() {
+            const hasSong = Boolean(manualLyricSong.value);
+            const hasLyrics = manualLyricLines.some((line) => line.text.trim()) || Boolean(manualLyricText.value.trim());
+            const canAlign = subtitleAiLanguage.value !== 'auto';
+            const aiUnavailableReason = !subtitleAiReady
+                ? '請先安裝字幕 AI。'
+                : (!subtitleAiEnabled ? '請先開啟字幕 AI。' : '');
+            const runReason = subtitleAiBusy
+                ? '字幕 AI 正在處理中。'
+                : (!hasSong
+                    ? '請先選擇歌曲。'
+                    : (aiUnavailableReason || (hasLyrics && !canAlign ? '請先選擇歌詞語言；自動辨識只適用於初次辨識。' : '')));
+
+            subtitleAiRunButton.disabled = Boolean(runReason);
+            subtitleAiRunButton.title = runReason;
+            subtitleAiRunReason.textContent = runReason;
+            subtitleAiRunReason.hidden = !runReason;
+        }
+
         function setManualLyricAiBusy(isBusy, message) {
-            subtitleAiTranscribeButton.disabled = isBusy;
-            subtitleAiAlignButton.disabled = isBusy;
+            subtitleAiBusy = isBusy;
+            updateManualLyricAiButtons();
             subtitleAiModel.disabled = isBusy;
             subtitleAiLanguage.disabled = isBusy;
-            manualLyricStatus.textContent = message;
+            setManualLyricStatus(message);
+        }
+
+        /** Chooses first-time transcription or lyric alignment based on the current text. */
+        async function runManualSubtitleAi() {
+            setSubtitleAiAlignStatus('');
+            const enteredLyrics = manualLyricText.value.trim();
+            const currentLyrics = manualLyricLines.map((line) => line.text).join('\n').trim();
+            const hasCurrentLyrics = manualLyricLines.some((line) => line.text.trim());
+            if (enteredLyrics && enteredLyrics !== currentLyrics) {
+                if (hasCurrentLyrics && !confirm('新填入的歌詞與目前編輯列不同，重新建立會取代目前歌詞與時間碼，確定繼續？')) return;
+                buildManualLyricLines();
+                if (!manualLyricLines.some((line) => line.text.trim())) return;
+            }
+            if (manualLyricLines.some((line) => line.text.trim())) {
+                await alignManualLyrics();
+            } else {
+                await transcribeManualLyrics();
+            }
         }
 
         /** Replaces the editor rows with Whisper-recognized text and its word timings. */
         async function transcribeManualLyrics() {
             if (!manualLyricSong.value) {
-                manualLyricStatus.textContent = '請先選擇歌曲。';
+                setManualLyricStatus('請先選擇歌曲。', 'warning');
                 return;
             }
             if (manualLyricLines.some((line) => line.text.trim()) && !confirm('Whisper 辨識會取代目前編輯區的歌詞，確定繼續？')) return;
@@ -429,12 +588,12 @@
                 manualLyricText.value = manualLyricLines.map((line) => line.text).join('\n');
                 renderManualLyricLines();
                 refreshManualLyricPreview();
-                manualLyricStatus.textContent = `Whisper 已辨識 ${manualLyricLines.length} 段。請先校正文字，再儲存或重新對時。`;
+                setManualLyricStatus(`Whisper 已辨識 ${manualLyricLines.length} 段。請先校正文字，再儲存或重新對時。`);
             } catch (error) {
-                manualLyricStatus.textContent = `Whisper 辨識失敗：${error.message}`;
+                setManualLyricStatus(`Whisper 辨識失敗：${error.message}`, 'error');
             } finally {
-                subtitleAiTranscribeButton.disabled = !subtitleAiReady;
-                subtitleAiAlignButton.disabled = !subtitleAiReady;
+                subtitleAiBusy = false;
+                updateManualLyricAiButtons();
                 subtitleAiModel.disabled = false;
                 subtitleAiLanguage.disabled = false;
             }
@@ -442,19 +601,23 @@
 
         /** Aligns the current corrected lyric rows again without re-running transcription. */
         async function alignManualLyrics() {
+            setSubtitleAiAlignStatus('');
             if (!manualLyricSong.value) {
-                manualLyricStatus.textContent = '請先選擇歌曲。';
+                setManualLyricStatus('');
+                setSubtitleAiAlignStatus('請先選擇歌曲。', 'error');
                 return;
             }
             const targets = manualLyricLines
                 .map((line, index) => ({ line, index }))
                 .filter(({ line }) => line.text.trim());
             if (!targets.length) {
-                manualLyricStatus.textContent = '請先建立至少一行歌詞。';
+                setManualLyricStatus('');
+                setSubtitleAiAlignStatus('請先建立至少一行歌詞。', 'error');
                 return;
             }
             if (subtitleAiLanguage.value === 'auto') {
-                manualLyricStatus.textContent = '重新對時前請選擇歌詞語言；自動辨識只適用於 Whisper 初次辨識。';
+                setManualLyricStatus('');
+                setSubtitleAiAlignStatus('重新對時前請選擇歌詞語言；自動辨識只適用於 Whisper 初次辨識。', 'error');
                 return;
             }
             setManualLyricAiBusy(true, '正在依照目前歌詞重新對時，請稍候...');
@@ -471,22 +634,44 @@
                 });
                 const data = await response.json();
                 if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`);
+                const unalignedLines = data.segments
+                    .map((segment, index) => segment.aligned === false ? index : -1)
+                    .filter((index) => index >= 0);
+                manualLyricLines.forEach((line) => {
+                    line.alignmentFailed = false;
+                });
                 data.segments.forEach((segment, index) => {
                     const line = manualLyricLines[targets[index].index];
+                    if (segment.aligned === false) {
+                        line.alignmentFailed = true;
+                        return;
+                    }
                     line.start = Number(segment.start);
                     line.end = Number(segment.end);
                     line.words = segment.words || [];
                     line.confidence = Number.isFinite(segment.confidence) ? segment.confidence : null;
                     line.alignmentStale = false;
+                    line.alignmentFailed = false;
                 });
                 renderManualLyricLines();
                 refreshManualLyricPreview();
-                manualLyricStatus.textContent = `已重新對時 ${data.segments.length} 行歌詞；低信心標記請優先人工校正。`;
+                if (unalignedLines.length) {
+                    const lineNumbers = `第 ${unalignedLines.map((index) => targets[index].index + 1).join('、')} 行`;
+                    setManualLyricStatus('');
+                    setSubtitleAiAlignStatus(
+                        `部分重新對時完成：已更新 ${data.segments.length - unalignedLines.length} 行；${lineNumbers}未對時，已保留原時間並標示。失敗行若原本沒有時間碼，預覽仍不會顯示。`,
+                        'warning',
+                    );
+                } else {
+                    setSubtitleAiAlignStatus('');
+                    setManualLyricStatus(`已重新對時 ${data.segments.length} 行歌詞；低信心標記請優先人工校正。`);
+                }
             } catch (error) {
-                manualLyricStatus.textContent = `重新對時失敗：${error.message}`;
+                setManualLyricStatus('');
+                setSubtitleAiAlignStatus(`重新對時失敗：${error.message}`, 'error');
             } finally {
-                subtitleAiTranscribeButton.disabled = !subtitleAiReady;
-                subtitleAiAlignButton.disabled = !subtitleAiReady;
+                subtitleAiBusy = false;
+                updateManualLyricAiButtons();
                 subtitleAiModel.disabled = false;
                 subtitleAiLanguage.disabled = false;
             }
@@ -551,19 +736,20 @@
         function refreshManualLyricPreview() {
             if (manualLyricPreviewUrl) URL.revokeObjectURL(manualLyricPreviewUrl);
             const videoDuration = Number(manualLyricVideo.duration);
-            const cues = manualLyricLines.filter((line) => line.text && line.start !== null)
-                .sort((first, second) => first.start - second.start)
+            const timingBoundaries = manualLyricLines
+                .map((line) => line.start)
+                .filter((start) => Number.isFinite(start))
+                .sort((first, second) => first - second);
+            const previewLines = manualLyricLines.filter((line) => line.text && Number.isFinite(line.start) && !line.alignmentFailed)
+                .sort((first, second) => first.start - second.start);
+            const cues = previewLines
                 .map((line, index, timedLines) => {
                     const nextStart = timedLines[index + 1]?.start;
-                    const nextBoundary = manualLyricLines
-                        .map((candidate) => candidate.start)
-                        .filter((start) => Number.isFinite(start) && start > line.start)
-                        .sort((first, second) => first - second)[0];
+                    const nextBoundary = timingBoundaries.find((start) => start > line.start);
                     const fallbackEnd = nextBoundary ?? nextStart
                         ?? (Number.isFinite(videoDuration) && videoDuration > line.start ? videoDuration : null);
-                    const end = line.end !== null && line.end > line.start
-                        ? Math.min(line.end, nextBoundary ?? line.end)
-                        : fallbackEnd;
+                    const end = nextBoundary
+                        ?? (line.end !== null && line.end > line.start ? line.end : fallbackEnd);
                     if (end === null) return null;
                     return `${index + 1}\n${formatManualVttTime(line.start)} --> ${formatManualVttTime(end)}\n${line.text}`;
                 })
@@ -585,23 +771,23 @@
         /** Builds cue and silence slots using the same timing boundaries as the player. */
         function getManualLyricSlots() {
             const videoDuration = Number(manualLyricVideo.duration);
+            const timingBoundaries = manualLyricLines
+                .map((line) => line.start)
+                .filter((start) => Number.isFinite(start))
+                .sort((first, second) => first - second);
             const timedLines = manualLyricLines
                 .map((line, lyricIndex) => ({ ...line, lyricIndex }))
-                .filter((line) => line.text && Number.isFinite(line.start))
+                .filter((line) => line.text && Number.isFinite(line.start) && !line.alignmentFailed)
                 .sort((first, second) => first.start - second.start);
             const slots = [];
             timedLines.forEach((line, index) => {
                 const nextLine = timedLines[index + 1];
-                const nextBoundary = manualLyricLines
-                    .map((candidate) => candidate.start)
-                    .filter((start) => Number.isFinite(start) && start > line.start)
-                    .sort((first, second) => first - second)[0];
+                const nextBoundary = timingBoundaries.find((start) => start > line.start);
                 const fallbackEnd = nextBoundary ?? nextLine?.start ?? (videoDuration > line.start ? videoDuration : null);
-                const endTime = line.end !== null && Number.isFinite(line.end) && line.end > line.start
-                    ? Math.min(line.end, nextBoundary ?? line.end)
-                    : fallbackEnd;
+                const endTime = nextBoundary
+                    ?? (line.end !== null && Number.isFinite(line.end) && line.end > line.start ? line.end : fallbackEnd);
                 if (endTime === null) return;
-                slots.push({ line, lyricIndex: line.lyricIndex, text: line.text, startTime: line.start, endTime });
+                slots.push({ line, lyricIndex: index, text: line.text, startTime: line.start, endTime });
                 if (nextLine && nextLine.start > endTime + 0.05) {
                     slots.push({ line: null, lyricIndex: -1, text: '', startTime: endTime, endTime: nextLine.start });
                 }
@@ -618,17 +804,16 @@
         function createManualDynamicLine(text, progress = 0) {
             const line = document.createElement('span');
             line.className = 'manual-dynamic-line';
+            const base = document.createElement('span');
+            base.className = 'manual-dynamic-base';
+            base.textContent = text;
+            line.appendChild(base);
             if (manualLyricMode === 3) {
                 line.style.setProperty('--manual-subtitle-progress', `${Math.round(progress * 100)}%`);
-                const base = document.createElement('span');
-                base.className = 'manual-dynamic-base';
-                base.textContent = text;
                 const highlight = document.createElement('span');
                 highlight.className = 'manual-dynamic-highlight';
                 highlight.textContent = text;
-                line.append(base, highlight);
-            } else {
-                line.textContent = text;
+                line.appendChild(highlight);
             }
             return line;
         }
@@ -660,7 +845,11 @@
             if (shouldRender) {
                 manualLyricOverlay.replaceChildren();
                 manualLyricScrollState = null;
-                manualLyricOverlay.className = `manual-lyric-overlay ${manualLyricMode === 0 ? 'manual-mode-general' : 'manual-mode-dynamic'}`;
+                const modeNames = ['general', 'single', 'double', 'gradient'];
+                const styleName = manualLyricStyleMode === 0 ? 'background' : 'shadow';
+                manualLyricOverlay.className = `manual-lyric-overlay manual-mode-${modeNames[manualLyricMode]} manual-style-${styleName}`;
+                manualLyricOverlay.style.removeProperty('--manual-plain-lyrics-width');
+                updateManualLyricOverlayFontSize();
                 renderedManualLyricSlotIndex = currentSlot.index;
                 renderedManualLyricMode = manualLyricMode;
                 if (manualLyricMode === 0) {
@@ -725,7 +914,6 @@
             });
             manualLyricOverlay.appendChild(track);
             manualLyricScrollState = { scrollStartTime, scrollEndTime, hasNextLine };
-            updateManualLyricOverlayFontSize();
             loadSubtitleAiStatus();
             fitManualGeneralLyricLines();
         }
@@ -735,7 +923,6 @@
             const currentLines = getManualLyricTextLines(currentSlot.text);
             let displayLines = currentLines.slice();
             let activeLineIndex = 0;
-            const previousSlot = slots[currentSlot.index - 1];
             const nextSlot = slots[currentSlot.index + 1];
             if (!currentSlot.line) {
                 displayLines = manualLyricMode >= 2 ? ['', ''] : [''];
@@ -744,15 +931,11 @@
                 const currentText = currentLines.join(' ');
                 if (manualLyricPlainMode && currentLines.length > 1) {
                     displayLines = currentLines.slice(0, 2);
-                } else if (previousSlot && !previousSlot.line) {
-                    displayLines = nextText ? [currentText, nextText] : [currentText];
-                } else if (nextSlot && !nextSlot.line) {
-                    displayLines = [currentText, ''];
-                } else if (currentSlot.index % 2 === 1) {
-                    displayLines = nextText ? [nextText, currentText] : [currentText];
-                    activeLineIndex = nextText ? 1 : 0;
+                } else if (currentSlot.lyricIndex % 2 === 1) {
+                    displayLines = nextText ? [nextText, currentText] : ['', currentText];
+                    activeLineIndex = 1;
                 } else {
-                    displayLines = nextText ? [currentText, nextText] : [currentText];
+                    displayLines = [currentText, nextText];
                 }
             } else {
                 displayLines = currentLines.slice(0, 1);
@@ -788,11 +971,28 @@
         /** Fits each general lyric row after applying the user's preview text size. */
         function fitManualGeneralLyricLines() {
             if (manualLyricMode !== 0) return;
-            manualLyricOverlay.querySelectorAll('.manual-plain-line').forEach((line) => {
+            const rows = Array.from(manualLyricOverlay.querySelectorAll('.manual-plain-line'));
+            const frameWidth = manualLyricOverlay.parentElement.clientWidth;
+            if (!frameWidth) return;
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            if (!context) return;
+            context.font = getComputedStyle(manualLyricOverlay).font;
+            const longestLine = Math.max(...rows.map((line) => context.measureText(line.textContent || '').width), 0);
+            const width = Math.min(frameWidth * 0.7, Math.max(frameWidth * 0.24, longestLine + frameWidth * 0.04));
+            manualLyricOverlay.style.setProperty('--manual-plain-lyrics-width', `${Math.round(width)}px`);
+            const overlayStyle = getComputedStyle(manualLyricOverlay);
+            const horizontalPadding = parseFloat(overlayStyle.paddingLeft) + parseFloat(overlayStyle.paddingRight);
+            const availableWidth = Math.max(1, manualLyricOverlay.clientWidth - horizontalPadding);
+            const rowHeight = rows[0]?.getBoundingClientRect().height || 0;
+            const fontSize = parseFloat(overlayStyle.fontSize) || 1;
+            const lineHeight = parseFloat(overlayStyle.lineHeight) || fontSize * 1.12;
+            rows.forEach((line) => {
                 line.style.fontSize = '1em';
-                const textWidth = line.scrollWidth;
-                const availableWidth = Math.max(1, line.clientWidth);
-                if (textWidth > availableWidth) line.style.fontSize = `${availableWidth / textWidth}em`;
+                const textWidth = context.measureText(line.textContent || '').width;
+                const widthScale = textWidth > availableWidth ? availableWidth / textWidth : 1;
+                const heightScale = rowHeight > 0 ? Math.min(1, rowHeight / lineHeight) : 1;
+                line.style.fontSize = `${Math.min(widthScale, heightScale)}em`;
             });
         }
 
@@ -874,22 +1074,26 @@
 
         /** Keeps the plain lyric preview small enough to display a twelve-line window. */
         function updateManualLyricOverlayFontSize() {
-            if (!manualLyricOverlay.classList.contains('manual-mode-general')) {
-                manualLyricOverlay.style.setProperty('--manual-lyric-font-size', `${(12 * manualLyricSizeScale).toFixed(2)}px`);
-                return;
-            }
-            const styles = getComputedStyle(manualLyricOverlay);
-            const currentFontSize = parseFloat(styles.fontSize);
-            const lineHeight = parseFloat(styles.lineHeight);
-            const lineHeightRatio = Number.isFinite(currentFontSize) && currentFontSize > 0 && Number.isFinite(lineHeight)
-                ? lineHeight / currentFontSize
-                : 1.12;
-            const availableHeight = manualLyricOverlay.clientHeight
-                - parseFloat(styles.paddingTop)
-                - parseFloat(styles.paddingBottom);
-            if (!Number.isFinite(availableHeight) || availableHeight <= 0) return;
-            const fontSize = Math.max(8, Math.min(22, availableHeight / (12 * lineHeightRatio))) * manualLyricSizeScale;
-            manualLyricOverlay.style.setProperty('--manual-lyric-font-size', `${fontSize.toFixed(2)}px`);
+            const preview = manualLyricOverlay.parentElement;
+            const width = preview.clientWidth;
+            const height = preview.clientHeight;
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+            if (!width || !height || !viewportWidth || !viewportHeight) return;
+            const previewScale = Math.min(width / viewportWidth, height / viewportHeight);
+            const baseFontSize = manualLyricMode === 0
+                ? Math.max(12, Math.min(viewportWidth * 0.026, viewportHeight * 0.05, 38))
+                : Math.max(22, Math.min(viewportWidth * 0.036, 44));
+            manualLyricOverlay.style.setProperty('--manual-lyric-font-size', `${(baseFontSize * manualLyricSizeScale * previewScale).toFixed(2)}px`);
+        }
+
+        /** Mirrors the background or shadow style currently selected for playback. */
+        function applyManualLyricStyleMode(mode) {
+            const value = Number(mode);
+            if (!Number.isInteger(value) || value < 0 || value > 1) return;
+            manualLyricStyleMode = value;
+            renderedManualLyricMode = -1;
+            renderManualLyricOverlay();
         }
 
         let renderedManualLyricActiveLineIndex = 0;
@@ -908,6 +1112,7 @@
             });
         }
         updateManualLyricOverlayFontSize();
+        socket.on('subtitle_style_mode', (data) => applyManualLyricStyleMode(data && data.mode));
         loadChannelInspectorSongs();
         fetch('/api/drive/library-status', { cache: 'no-store' })
             .then((response) => response.json().then((payload) => ({ ok: response.ok, payload })))
@@ -1109,7 +1314,7 @@
             const editorDetails = document.querySelector('.manual-lyric-editor');
             editorDetails.open = true;
             buildManualLyricLines();
-            manualLyricStatus.innerText = '已將純文字歌詞帶入手動編輯區，請逐行設定時間碼。';
+            setManualLyricStatus('已將純文字歌詞帶入手動編輯區，請逐行設定時間碼。');
             editorDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
@@ -1182,6 +1387,7 @@
             if (filteredSongs.includes(selectedSong)) {
                 manualLyricSong.value = selectedSong;
             }
+            updateManualLyricAiButtons();
         }
 
         /** Selects the first song currently matched by the search field. */
@@ -1199,9 +1405,10 @@
             manualLyricLines = [];
             manualLyricPlainMode = false;
             manualLyricText.value = '';
-            manualLyricStatus.innerText = '';
+            setManualLyricStatus('');
             manualLyricsList.innerHTML = '<li>請先貼上完整歌詞並建立歌詞行</li>';
             refreshManualLyricPreview();
+            updateManualLyricAiButtons();
         }
 
         /** Loads an existing VTT into the manual lyric editor, or leaves a blank editor. */
@@ -1210,14 +1417,14 @@
                 resetManualLyricEditor();
                 return;
             }
-            manualLyricStatus.innerText = '正在讀取既有歌詞...';
+            setManualLyricStatus('正在讀取既有歌詞...');
             try {
                 const response = await fetch(`/api/subtitles/manual?song=${encodeURIComponent(manualLyricSong.value)}`);
                 const data = await response.json();
                 if (!response.ok || !data.success) throw new Error(data.error || '歌詞讀取失敗');
                 if (!data.exists || !data.cues.length) {
                     resetManualLyricEditor();
-                    manualLyricStatus.innerText = '此歌曲尚無歌詞，請貼上歌詞後建立歌詞行。';
+                    setManualLyricStatus('此歌曲尚無歌詞，請貼上歌詞後建立歌詞行。', 'warning');
                     return;
                 }
                 manualLyricPlainMode = Boolean(data.plain_lyrics);
@@ -1244,10 +1451,10 @@
                 renderManualLyricLines();
                 refreshManualLyricPreview();
                 const blankSegmentCount = manualLyricLines.filter((line) => !line.text && line.start !== null).length;
-                manualLyricStatus.innerText = `已載入既有歌詞 ${data.cues.length} 行${blankSegmentCount ? `，偵測到 ${blankSegmentCount} 段空白時間` : ''}，可直接編輯時間碼或文字。`;
+                setManualLyricStatus(`已載入既有歌詞 ${data.cues.length} 行${blankSegmentCount ? `，偵測到 ${blankSegmentCount} 段空白時間` : ''}，可直接編輯時間碼或文字。`);
             } catch (error) {
                 resetManualLyricEditor();
-                manualLyricStatus.innerText = `既有歌詞讀取失敗：${error.message}`;
+                setManualLyricStatus(`既有歌詞讀取失敗：${error.message}`, 'error');
             }
         }
 
@@ -1262,7 +1469,7 @@
         function buildManualLyricLines() {
             const text = manualLyricText.value.trim();
             if (!manualLyricSong.value || !text) {
-                manualLyricStatus.innerText = '請選擇歌曲並貼上完整歌詞。';
+                setManualLyricStatus('請選擇歌曲並貼上完整歌詞。', 'warning');
                 return;
             }
             // 保留空白行作為「無字幕時間點」，儲存時會用它切出前後字幕的空白區段。
@@ -1271,12 +1478,12 @@
             }));
             renderManualLyricLines();
             refreshManualLyricPreview();
-            manualLyricStatus.innerText = `已建立 ${manualLyricLines.length} 行（含空白時間標記），播放時可逐行加入時間碼。`;
+            setManualLyricStatus(`已建立 ${manualLyricLines.length} 行（含空白時間標記），播放時可逐行加入時間碼。`);
         }
 
         /** Renders lyric rows with their current timestamp state and controls. */
         function renderManualLyricLines() {
-            manualLyricsList.innerHTML = manualLyricLines.length ? manualLyricLines.map((line, index) => `<li data-lyric-index="${index}"><button type="button" class="lyric-line-remove" title="移除這行歌詞" aria-label="移除第 ${index + 1} 行歌詞" onclick="removeManualLyricLine(${index})">×</button><span class="lyric-line-time-controls"><button type="button" class="lyric-line-time-button" onclick="adjustManualLyricTimestamp(${index}, -1)">−</button><input class="lyric-line-time" type="text" value="${line.start === null ? '' : formatManualLyricTime(line.start)}" placeholder="--:--.---" aria-label="第 ${index + 1} 行時間碼" onchange="updateManualLyricTimestamp(${index}, this.value)"><button type="button" class="lyric-line-time-button" onclick="adjustManualLyricTimestamp(${index}, 1)">＋</button></span><span class="lyric-line-text-wrap"><input class="lyric-line-text" type="text" value="${escapeManualLyricHtml(line.text)}" aria-label="第 ${index + 1} 行歌詞"><small class="lyric-confidence ${getManualLyricConfidenceClass(line)}">${escapeManualLyricHtml(getManualLyricConfidenceText(line))}</small></span><span class="lyric-line-actions"><button type="button" onclick="toggleManualLyricTimestamp(${index})">${line.start === null ? '加入時間碼' : '移除時間碼'}</button></span></li><li class="lyric-line-insert"><button type="button" title="在第 ${index + 1} 行後新增歌詞" aria-label="在第 ${index + 1} 行後新增歌詞" onclick="insertManualLyricLine(${index})">＋</button></li>`).join('') : '<li>尚未建立歌詞行</li>';
+            manualLyricsList.innerHTML = manualLyricLines.length ? manualLyricLines.map((line, index) => `<li data-lyric-index="${index}" class="${line.alignmentFailed ? 'alignment-failed' : ''}"${line.alignmentFailed ? 'title="AI 對時未成功，原時間已保留"' : ''}><button type="button" class="lyric-line-remove" title="移除這行歌詞" aria-label="移除第 ${index + 1} 行歌詞" onclick="removeManualLyricLine(${index})">×</button><span class="lyric-line-time-controls"><button type="button" class="lyric-line-time-button" onclick="adjustManualLyricTimestamp(${index}, -1)">−</button><input class="lyric-line-time" type="text" value="${line.start === null ? '' : formatManualLyricTime(line.start)}" placeholder="--:--.---" aria-label="第 ${index + 1} 行時間碼" onchange="updateManualLyricTimestamp(${index}, this.value)"><button type="button" class="lyric-line-time-button" onclick="adjustManualLyricTimestamp(${index}, 1)">＋</button></span><span class="lyric-line-text-wrap"><input class="lyric-line-text" type="text" value="${escapeManualLyricHtml(line.text)}" aria-label="第 ${index + 1} 行歌詞"><span class="lyric-line-meta"><small class="lyric-line-number${line.alignmentFailed ? ' alignment-failed' : ''}">第 ${index + 1} 行${line.alignmentFailed ? ' · 對時未成功' : ''}</small><small class="lyric-confidence ${getManualLyricConfidenceClass(line)}">${escapeManualLyricHtml(getManualLyricConfidenceText(line))}</small></span></span><span class="lyric-line-actions"><button type="button" onclick="toggleManualLyricTimestamp(${index})">${line.start === null ? '加入時間碼' : '移除時間碼'}</button></span></li><li class="lyric-line-insert"><button type="button" title="在第 ${index + 1} 行後新增歌詞" aria-label="在第 ${index + 1} 行後新增歌詞" onclick="insertManualLyricLine(${index})">＋</button></li>`).join('') : '<li>尚未建立歌詞行</li>';
             manualLyricsList.querySelectorAll('.lyric-line-text').forEach((input, index) => {
                 input.addEventListener('input', () => {
                     const line = manualLyricLines[index];
@@ -1289,14 +1496,18 @@
                         confidence.className = 'lyric-confidence';
                     }
                     line.text = input.value;
+                    manualLyricText.value = manualLyricLines.map((item) => item.text).join('\n');
                     refreshManualLyricPreview();
+                    updateManualLyricAiButtons();
                 });
             });
+            updateManualLyricAiButtons();
         }
 
         /** 在指定歌詞行下方插入一個可直接輸入的新歌詞行。 */
         function insertManualLyricLine(index) {
             manualLyricLines.splice(index + 1, 0, { text: '', start: null, end: null });
+            manualLyricText.value = manualLyricLines.map((line) => line.text).join('\n');
             renderManualLyricLines();
             refreshManualLyricPreview();
             const insertedInput = manualLyricsList.querySelector(`[data-lyric-index="${index + 1}"] .lyric-line-text`);
@@ -1307,6 +1518,7 @@
         function removeManualLyricLine(index) {
             if (!manualLyricLines[index]) return;
             manualLyricLines.splice(index, 1);
+            manualLyricText.value = manualLyricLines.map((line) => line.text).join('\n');
             renderManualLyricLines();
             refreshManualLyricPreview();
         }
@@ -1337,11 +1549,12 @@
                 const offset = line.start === null ? 0 : nextStart - line.start;
                 line.start = nextStart;
                 line.end = duration === null ? line.end : nextStart + duration;
+                line.alignmentFailed = false;
                 if (line.words?.length && offset) {
                     line.words = line.words.map((word) => ({ ...word, start: word.start + offset, end: word.end + offset }));
                 }
             } else {
-                manualLyricStatus.innerText = '時間格式錯誤，請輸入 MM:SS.mmm 或秒數。';
+                setManualLyricStatus('時間格式錯誤，請輸入 MM:SS.mmm 或秒數。', 'error');
             }
             renderManualLyricLines();
             refreshManualLyricPreview();
@@ -1353,7 +1566,7 @@
             if (!line) return;
             const shiftSeconds = Number(manualLyricShiftSeconds.value);
             if (!Number.isFinite(shiftSeconds) || shiftSeconds <= 0 || shiftSeconds > 60) {
-                manualLyricStatus.innerText = '請輸入 0.01 到 60 秒之間的有效平移秒數。';
+                setManualLyricStatus('請輸入 0.01 到 60 秒之間的有效平移秒數。', 'warning');
                 manualLyricShiftSeconds.focus();
                 return;
             }
@@ -1367,14 +1580,14 @@
             const shiftSeconds = Number(manualLyricShiftSeconds.value);
             const timedLines = manualLyricLines.filter((line) => line.start !== null);
             if (!timedLines.length || !Number.isFinite(shiftSeconds) || shiftSeconds <= 0) {
-                manualLyricStatus.innerText = '請先載入或建立歌詞，並輸入有效的平移秒數。';
+                setManualLyricStatus('請先載入或建立歌詞，並輸入有效的平移秒數。', 'warning');
                 return;
             }
             const requestedOffset = direction * shiftSeconds;
             const earliestStart = Math.min(...timedLines.map((line) => line.start));
             const offset = direction < 0 ? Math.max(requestedOffset, -earliestStart) : requestedOffset;
             if (offset === 0) {
-                manualLyricStatus.innerText = '歌詞已經在最前方，無法再提前。';
+                setManualLyricStatus('歌詞已經在最前方，無法再提前。', 'warning');
                 return;
             }
             manualLyricLines.forEach((line) => {
@@ -1388,7 +1601,7 @@
             });
             renderManualLyricLines();
             refreshManualLyricPreview();
-            manualLyricStatus.innerText = `已將有時間碼的歌詞整體${direction < 0 ? '提前' : '延後'} ${shiftSeconds.toFixed(2)} 秒。`;
+            setManualLyricStatus(`已將有時間碼的歌詞整體${direction < 0 ? '提前' : '延後'} ${shiftSeconds.toFixed(2)} 秒。`);
         }
 
         /** Adds or removes the current playback time from one lyric row. @param {number} index */
@@ -1396,7 +1609,9 @@
             if (!manualLyricLines[index]) return;
             const hadAlignment = Boolean(manualLyricLines[index].words?.length)
                 || Number.isFinite(manualLyricLines[index].confidence);
-            manualLyricLines[index].start = manualLyricLines[index].start === null ? manualLyricVideo.currentTime : null;
+            const addingTimestamp = manualLyricLines[index].start === null;
+            manualLyricLines[index].start = addingTimestamp ? manualLyricVideo.currentTime : null;
+            if (addingTimestamp) manualLyricLines[index].alignmentFailed = false;
             if (manualLyricLines[index].start === null) {
                 manualLyricLines[index].words = [];
                 manualLyricLines[index].confidence = null;
@@ -1426,7 +1641,7 @@
                 const input = row.querySelector('.lyric-line-time, .lyric-line-text');
                 if (input) input.focus();
             }
-            manualLyricStatus.innerText = `第 ${index + 1} 行：${message}`;
+            setManualLyricStatus(`第 ${index + 1} 行：${message}`, 'error');
         }
 
         /** Saves timestamped lyric rows as the selected song's VTT file. */
@@ -1437,7 +1652,7 @@
                 .filter(({ line }) => line.start !== null)
                 .sort((first, second) => first.line.start - second.line.start);
             if (!timestampedLines.length) {
-                manualLyricStatus.innerText = '請至少加入一句歌詞的時間碼。';
+                setManualLyricStatus('請至少加入一句歌詞的時間碼。', 'warning');
                 return;
             }
             for (const { line, index } of timestampedLines) {
@@ -1454,7 +1669,7 @@
             }
             const lyricLines = timestampedLines.filter(({ line }) => line.text && line.text.trim());
             if (!lyricLines.length) {
-                manualLyricStatus.innerText = '請至少輸入一句有文字的歌詞。';
+                setManualLyricStatus('請至少輸入一句有文字的歌詞。', 'warning');
                 return;
             }
             const videoDuration = Number(manualLyricVideo.duration);
@@ -1483,16 +1698,19 @@
                 body: JSON.stringify({ song: manualLyricSong.value, cues }),
             });
             const data = await response.json();
-            manualLyricStatus.innerText = data.success ? `已儲存：${data.filename}` : data.error;
+            setManualLyricStatus(data.success ? `已儲存：${data.filename}` : data.error, data.success ? 'info' : 'error');
         }
 
         manualLyricSong.addEventListener('change', () => {
+            setSubtitleAiAlignStatus('');
             resetManualLyricEditor();
             manualLyricVideo.src = manualLyricSong.value ? `/songs/${encodeURIComponent(manualLyricSong.value)}` : '';
             manualLyricTrack.removeAttribute('src');
             manualLyricTrack.track.mode = 'disabled';
             loadExistingManualLyrics();
         });
+        subtitleAiLanguage.addEventListener('change', updateManualLyricAiButtons);
+        manualLyricText.addEventListener('input', updateManualLyricAiButtons);
         manualLyricSongSearch.addEventListener('input', () => {
             clearTimeout(manualLyricSearchTimer);
             manualLyricSearchTimer = setTimeout(renderManualLyricSongOptions, 250);
@@ -1769,6 +1987,55 @@
             }
         }
 
+    </script>
+    <script>
+        (function syncSubtitleAiStatusFallback() {
+            const openButton = document.getElementById('btn_subtitle_ai_open');
+            const openReason = document.getElementById('subtitle_ai_open_reason');
+            const runButton = document.getElementById('btn_subtitle_ai_run');
+            if (!openButton || !openReason) return;
+
+            async function update() {
+                try {
+                    const response = await fetch(`/api/subtitles/ai/status?fallback=${Date.now()}`, { cache: 'no-store' });
+                    const data = await response.json();
+                    if (!response.ok || !data.success) throw new Error(data.error || `HTTP ${response.status}`);
+                    const ready = Boolean(data.ready);
+                    const enabled = Boolean(data.enabled);
+                    const installing = Boolean(data.installing);
+
+                    openButton.disabled = !ready;
+                    openButton.textContent = enabled ? '關閉字幕 AI' : '開啟字幕 AI';
+                    openButton.className = enabled ? 'subtitle-ai-action-close' : 'subtitle-ai-action-open';
+
+                    if (installing) {
+                        openReason.textContent = '正在安裝中，請到伺服器視窗等待安裝完成。';
+                        openReason.className = 'unavailable';
+                    } else if (!ready) {
+                        const failed = String(data.install_status || '') === 'failed';
+                        openReason.textContent = failed
+                            ? '安裝失敗：請到伺服器視窗查看錯誤並重新安裝。'
+                            : '尚未安裝。請到伺服器視窗按「安裝字幕 AI」。';
+                        openReason.className = 'unavailable';
+                    } else if (enabled) {
+                        openReason.textContent = '已安裝並開啟，可執行辨識與重新對時。';
+                        openReason.className = '';
+                    } else {
+                        openReason.textContent = '已安裝，可按此按鈕開啟字幕 AI。';
+                        openReason.className = '';
+                    }
+                    if (runButton && !(ready && enabled)) runButton.disabled = true;
+                } catch (error) {
+                    openButton.disabled = true;
+                    openReason.textContent = '無法讀取安裝狀態，請確認伺服器仍在運作。';
+                    openReason.className = 'unavailable';
+                    if (runButton) runButton.disabled = true;
+                }
+            }
+
+            update();
+            window.setInterval(update, 3000);
+        })();
     </script>
 </body>
 </html>

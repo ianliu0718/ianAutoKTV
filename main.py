@@ -100,7 +100,7 @@ multiprocessing.set_executable(sys.executable)
 # ==========================================
 # 設定區
 # ==========================================
-APP_VERSION = "v1.1.4.0"
+APP_VERSION = "v1.1.4.1"
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(sys.executable) 
@@ -117,6 +117,12 @@ SUBTITLE_AI_PYTHON = os.environ.get(
     ),
 )
 SUBTITLE_AI_WORKER = os.path.join(BASE_DIR, 'subtitle_worker', 'worker.py')
+SUBTITLE_AI_STATE_FILE = os.path.join(BASE_DIR, '.subtitle-ai-state.json')
+SUBTITLE_AI_SETUP_SCRIPT = os.path.join(BASE_DIR, 'setup_subtitle_ai.ps1')
+SUBTITLE_AI_REQUIREMENTS = os.path.join(BASE_DIR, 'requirements-subtitle-ai.txt')
+SUBTITLE_WORD_BOUNDARY_TOLERANCE = 0.1
+_subtitle_ai_install_lock = threading.Lock()
+_subtitle_ai_install_thread = None
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 STICKERS_DIR = os.path.join(BASE_DIR, "static", "stickers")
 STICKER_EXTENSIONS = {'.gif', '.webp', '.png'}
@@ -1759,6 +1765,90 @@ def parse_vtt_cues(content):
 def _subtitle_ai_python_ready():
     return os.path.isfile(SUBTITLE_AI_PYTHON) and os.path.isfile(SUBTITLE_AI_WORKER)
 
+def _load_subtitle_ai_state():
+    try:
+        with open(SUBTITLE_AI_STATE_FILE, 'r', encoding='utf-8') as state_file:
+            state = json.load(state_file)
+        if not isinstance(state, dict):
+            return {'enabled': False, 'install_status': 'not_started', 'message': ''}
+        return {
+            'enabled': state.get('enabled') is True,
+            'install_status': str(state.get('install_status') or 'not_started'),
+            'message': str(state.get('message') or ''),
+        }
+    except (OSError, ValueError, TypeError):
+        return {'enabled': False, 'install_status': 'not_started', 'message': ''}
+
+def _save_subtitle_ai_state(enabled=None, install_status=None, message=None):
+    state = _load_subtitle_ai_state()
+    if enabled is not None:
+        state['enabled'] = bool(enabled)
+    if install_status is not None:
+        state['install_status'] = str(install_status)
+    if message is not None:
+        state['message'] = str(message)
+    try:
+        with open(SUBTITLE_AI_STATE_FILE, 'w', encoding='utf-8', newline='\n') as state_file:
+            json.dump(state, state_file, ensure_ascii=False)
+    except OSError:
+        return False
+    return True
+
+def _is_loopback_request():
+    remote_addr = str(request.remote_addr or '').strip()
+    local_addresses = {'127.0.0.1', '::1', 'localhost'}
+    if isinstance(globals().get('LOCAL_IP'), str):
+        local_addresses.add(LOCAL_IP)
+    return remote_addr in local_addresses
+
+def _subtitle_ai_install_worker():
+    global _subtitle_ai_install_thread
+    try:
+        if not os.path.isfile(SUBTITLE_AI_SETUP_SCRIPT):
+            raise RuntimeError('完整更新包中找不到 setup_subtitle_ai.ps1。')
+        if not os.path.isfile(SUBTITLE_AI_REQUIREMENTS):
+            raise RuntimeError('完整更新包中找不到 requirements-subtitle-ai.txt。')
+        powershell_path = shutil.which('powershell.exe') or shutil.which('pwsh')
+        if not powershell_path:
+            raise RuntimeError('找不到 PowerShell，無法自動安裝字幕 AI。')
+        result = subprocess.run(
+            [
+                powershell_path,
+                '-NoProfile',
+                '-NonInteractive',
+                '-ExecutionPolicy',
+                'Bypass',
+                '-File',
+                SUBTITLE_AI_SETUP_SCRIPT,
+            ],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=3600,
+            cwd=BASE_DIR,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        )
+        if result.returncode:
+            detail = (result.stderr or result.stdout or '安裝腳本未提供錯誤訊息').strip()[-2000:]
+            raise RuntimeError(detail)
+        if not _subtitle_ai_python_ready():
+            raise RuntimeError('安裝程序已結束，但字幕 AI Python 環境尚未就緒。')
+        _save_subtitle_ai_state(
+            enabled=True,
+            install_status='ready',
+            message='字幕 AI 已安裝並開啟。首次辨識或重新對時時會下載所選 Whisper 模型。',
+        )
+    except (OSError, subprocess.TimeoutExpired, RuntimeError) as error:
+        _save_subtitle_ai_state(
+            enabled=False,
+            install_status='failed',
+            message=f'字幕 AI 安裝失敗：{error}',
+        )
+    finally:
+        with _subtitle_ai_install_lock:
+            _subtitle_ai_install_thread = None
+
 def _run_subtitle_ai_worker(command, payload=None, timeout=3600):
     if not os.path.isfile(SUBTITLE_AI_PYTHON):
         raise RuntimeError('找不到字幕 AI Python 環境，請先執行 setup_subtitle_ai.ps1。')
@@ -1782,8 +1872,27 @@ def _run_subtitle_ai_worker(command, payload=None, timeout=3600):
     try:
         response = json.loads(result.stdout)
     except json.JSONDecodeError as error:
-        detail = (result.stderr or result.stdout or 'worker 未提供錯誤訊息').strip()[-1000:]
-        raise RuntimeError(f'字幕 AI worker 回傳格式錯誤：{detail}') from error
+        fallback_response = None
+        decoder = json.JSONDecoder()
+        text = result.stdout.strip()
+        position = 0
+        while position < len(text):
+            if text[position] != '{':
+                position += 1
+                continue
+            try:
+                candidate, end = decoder.raw_decode(text, position)
+            except json.JSONDecodeError:
+                position += 1
+                continue
+            if isinstance(candidate, dict):
+                fallback_response = candidate
+            position = end
+        if fallback_response is not None:
+            response = fallback_response
+        else:
+            detail = (result.stderr or result.stdout or 'worker 未提供錯誤訊息').strip()[-1000:]
+            raise RuntimeError(f'字幕 AI worker 回傳格式錯誤：{detail}') from error
     if result.returncode or not isinstance(response, dict) or not response.get('success'):
         detail = response.get('error', '') if isinstance(response, dict) else ''
         detail = detail or (result.stderr or 'worker 未提供錯誤訊息').strip()[-1000:]
@@ -1823,10 +1932,11 @@ def _extract_subtitle_audio(song_path, output_path):
         detail = (result.stderr or 'FFmpeg 未產生音訊檔').strip()[-1000:]
         raise RuntimeError(f'擷取歌曲人聲音訊失敗：{detail}')
 
-def _normalize_subtitle_ai_segments(segments):
+def _normalize_subtitle_ai_segments(segments, allow_unaligned=False):
     if not isinstance(segments, list) or not segments:
         raise ValueError('Whisper 沒有回傳可用的歌詞時間軸。')
     normalized = []
+    last_valid_start = None
     for index, segment in enumerate(segments, start=1):
         if not isinstance(segment, dict):
             raise ValueError(f'第 {index} 段 AI 歌詞格式錯誤。')
@@ -1835,8 +1945,30 @@ def _normalize_subtitle_ai_segments(segments):
             start = float(segment.get('start'))
             end = float(segment.get('end'))
         except (TypeError, ValueError):
+            if allow_unaligned:
+                normalized.append({
+                    'text': text,
+                    'start': None,
+                    'end': None,
+                    'words': [],
+                    'confidence': None,
+                    'aligned': False,
+                })
+                continue
             raise ValueError(f'第 {index} 段 AI 歌詞時間格式錯誤。')
-        if not text or not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
+        if not text:
+            raise ValueError(f'第 {index} 段 AI 歌詞內容或時間無效。')
+        if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
+            if allow_unaligned:
+                normalized.append({
+                    'text': text,
+                    'start': None,
+                    'end': None,
+                    'words': [],
+                    'confidence': None,
+                    'aligned': False,
+                })
+                continue
             raise ValueError(f'第 {index} 段 AI 歌詞內容或時間無效。')
         words = []
         for word in segment.get('words') or []:
@@ -1850,8 +1982,18 @@ def _normalize_subtitle_ai_segments(segments):
                 raise ValueError(f'第 {index} 段逐字時間格式錯誤。')
             if not word_text.strip() or not math.isfinite(word_start) or not math.isfinite(word_end):
                 raise ValueError(f'第 {index} 段逐字內容或時間無效。')
-            if word_start < start or word_end > end or word_end <= word_start:
-                raise ValueError(f'第 {index} 段逐字時間超出歌詞範圍。')
+            if (word_start < start - SUBTITLE_WORD_BOUNDARY_TOLERANCE
+                    or word_end > end + SUBTITLE_WORD_BOUNDARY_TOLERANCE):
+                raise ValueError(
+                    f'第 {index} 段逐字時間超出歌詞範圍（逐字 {word_start:.3f}–{word_end:.3f} 秒，'
+                    f'歌詞 {start:.3f}–{end:.3f} 秒）。'
+                )
+            word_start = max(start, word_start)
+            word_end = min(end, word_end)
+            if word_end < word_start:
+                raise ValueError(f'第 {index} 段逐字時間無效。')
+            if word_end == word_start:
+                continue
             confidence = word.get('confidence')
             if confidence is not None:
                 try:
@@ -1877,38 +2019,129 @@ def _normalize_subtitle_ai_segments(segments):
                 raise ValueError(f'第 {index} 段信心分數無效。')
         if confidence is None and confidence_values:
             confidence = sum(confidence_values) / len(confidence_values)
-        if normalized and start < normalized[-1]['start']:
+        if last_valid_start is not None and start < last_valid_start:
             raise ValueError('Whisper 回傳的歌詞段落順序錯誤。')
-        normalized.append({
+        normalized_segment = {
             'text': text,
             'start': start,
             'end': end,
             'words': words,
             'confidence': confidence,
-        })
+        }
+        if allow_unaligned:
+            normalized_segment['aligned'] = True
+        normalized.append(normalized_segment)
+        last_valid_start = start
     return normalized
 
 @app.route('/api/subtitles/ai/status')
 def subtitle_ai_status():
-    if not _subtitle_ai_python_ready():
+    state = _load_subtitle_ai_state()
+    installing = _subtitle_ai_install_thread is not None
+    environment_ready = _subtitle_ai_python_ready()
+    if installing:
+        return json.dumps({
+            'success': True,
+            'ready': environment_ready,
+            'enabled': False,
+            'installing': True,
+            'install_status': 'installing',
+            'message': '正在安裝字幕 AI，請保持 OpenKTV 開啟並等待完成。',
+        }, ensure_ascii=False)
+    if not environment_ready:
+        message = state.get('message') or '尚未安裝字幕 AI。請按「安裝字幕 AI」建立獨立環境。'
+        if state.get('install_status') != 'failed':
+            message = '尚未安裝字幕 AI。請按「安裝字幕 AI」建立獨立環境。'
         return json.dumps({
             'success': True,
             'ready': False,
-            'message': '尚未安裝字幕 AI。請在 OpenKTV 資料夾執行 setup_subtitle_ai.ps1。',
+            'enabled': False,
+            'installing': False,
+            'install_status': state.get('install_status'),
+            'message': message,
         }, ensure_ascii=False)
-    try:
-        result = _run_subtitle_ai_worker('check', timeout=30)
+    if not state.get('enabled'):
         return json.dumps({
             'success': True,
             'ready': True,
-            'message': result.get('message', '字幕 AI 已就緒。'),
+            'enabled': False,
+            'installing': False,
+            'install_status': 'installed',
+            'message': '字幕 AI 已安裝但尚未開啟。按「開啟字幕 AI」後即可辨識或重新對時。',
         }, ensure_ascii=False)
-    except RuntimeError as error:
+    return json.dumps({
+        'success': True,
+        'ready': True,
+        'enabled': True,
+        'installing': False,
+        'install_status': 'ready',
+        'message': '字幕 AI 已安裝並開啟。首次辨識或重新對時時會下載所選 Whisper 模型。',
+    }, ensure_ascii=False)
+
+@app.route('/api/subtitles/ai/install', methods=['POST'])
+def install_subtitle_ai():
+    global _subtitle_ai_install_thread
+    if not _is_loopback_request():
+        return json.dumps({'success': False, 'error': '字幕 AI 安裝只能由 KTV 主機本機執行。'}, ensure_ascii=False), 403
+    state = _load_subtitle_ai_state()
+    if _subtitle_ai_python_ready():
+        _save_subtitle_ai_state(enabled=True, install_status='ready', message='字幕 AI 已安裝並開啟。')
         return json.dumps({
             'success': True,
-            'ready': False,
-            'message': str(error),
+            'ready': True,
+            'enabled': True,
+            'installing': False,
+            'message': '字幕 AI 已安裝並開啟。',
         }, ensure_ascii=False)
+    with _subtitle_ai_install_lock:
+        if _subtitle_ai_install_thread is not None:
+            return json.dumps({
+                'success': True,
+                'ready': False,
+                'enabled': False,
+                'installing': True,
+                'message': '字幕 AI 正在安裝中。',
+            }, ensure_ascii=False)
+        _save_subtitle_ai_state(enabled=False, install_status='installing', message='正在安裝字幕 AI...')
+        _subtitle_ai_install_thread = threading.Thread(
+            target=_subtitle_ai_install_worker,
+            name='subtitle-ai-installer',
+            daemon=True,
+        )
+        _subtitle_ai_install_thread.start()
+    return json.dumps({
+        'success': True,
+        'ready': False,
+        'enabled': False,
+        'installing': True,
+        'message': '已開始安裝字幕 AI，請保持 OpenKTV 開啟並等待。',
+    }, ensure_ascii=False)
+
+@app.route('/api/subtitles/ai/open', methods=['POST'])
+def open_subtitle_ai():
+    data = request.get_json(silent=True) or {}
+    if not _is_loopback_request():
+        return json.dumps({'success': False, 'error': '字幕 AI 開關只能由 KTV 主機本機操作。'}, ensure_ascii=False), 403
+    enable = data.get('enabled')
+    if enable is None:
+        enable = True
+    enable = enable is True
+    if enable and not _subtitle_ai_python_ready():
+        return json.dumps({
+            'success': False,
+            'error': '請先完成字幕 AI 安裝。',
+        }, ensure_ascii=False), 400
+    _save_subtitle_ai_state(
+        enabled=enable,
+        install_status='ready' if enable else 'installed',
+        message='字幕 AI 已開啟。' if enable else '字幕 AI 已關閉，辨識與重新對時功能暫停。',
+    )
+    return json.dumps({
+        'success': True,
+        'ready': enable,
+        'enabled': enable,
+        'message': '字幕 AI 已開啟。' if enable else '字幕 AI 已關閉。',
+    }, ensure_ascii=False)
 
 def _run_subtitle_ai_for_song(song_filename, command, payload):
     safe_filename = os.path.basename(str(song_filename or '').strip())
@@ -1923,11 +2156,17 @@ def _run_subtitle_ai_for_song(song_filename, command, payload):
         worker_payload = dict(payload)
         worker_payload['audio_path'] = audio_path
         result = _run_subtitle_ai_worker(command, worker_payload)
-    return _normalize_subtitle_ai_segments(result.get('segments'))
+    return _normalize_subtitle_ai_segments(
+        result.get('segments'),
+        allow_unaligned=command == 'align',
+    )
 
 @app.route('/api/subtitles/ai/transcribe', methods=['POST'])
 def transcribe_subtitle_ai():
     data = request.get_json(silent=True) or {}
+    ai_state = _load_subtitle_ai_state()
+    if not ai_state.get('enabled') or not _subtitle_ai_python_ready():
+        return json.dumps({'success': False, 'error': '字幕 AI 尚未安裝或開啟，請先在管理面板操作。'}, ensure_ascii=False), 409
     model = str(data.get('model', 'base')).strip()
     language = str(data.get('language', 'zh')).strip()
     if model not in {'tiny', 'base', 'small', 'medium', 'large-v3'}:
@@ -1948,6 +2187,9 @@ def transcribe_subtitle_ai():
 @app.route('/api/subtitles/ai/align', methods=['POST'])
 def align_subtitle_ai():
     data = request.get_json(silent=True) or {}
+    ai_state = _load_subtitle_ai_state()
+    if not ai_state.get('enabled') or not _subtitle_ai_python_ready():
+        return json.dumps({'success': False, 'error': '字幕 AI 尚未安裝或開啟，請先在管理面板操作。'}, ensure_ascii=False), 409
     model = str(data.get('model', 'base')).strip()
     language = str(data.get('language', 'zh')).strip()
     lyrics = data.get('lyrics')
@@ -1970,6 +2212,7 @@ def align_subtitle_ai():
             raise ValueError('AI 回傳的段落數與歌詞行數不同，未套用結果；請減少空白或合併過短的歌詞行後重試。')
         for line, segment in zip(lines, segments):
             segment['text'] = line
+            segment.setdefault('aligned', True)
         return json.dumps({'success': True, 'segments': segments}, ensure_ascii=False)
     except (ValueError, RuntimeError) as error:
         status_code = 400 if isinstance(error, ValueError) else 500
@@ -5033,7 +5276,7 @@ class ServerApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"ianAutoKTV {APP_VERSION}")
-        self.geometry("450x570") # 保留區網連線診斷與操作區
+        self.geometry("450x620") # 保留區網連線診斷、字幕與操作區
         self.configure(bg="#f4f4f9")
         
         tk.Label(self, text=f"🎤 KTV 系統運作中 {APP_VERSION}", font=("Microsoft JhengHei", 20, "bold"), fg="#4CAF50", bg="#f4f4f9").pack(pady=10)
@@ -5099,6 +5342,28 @@ class ServerApp(tk.Tk):
             activebackground="#f4f4f9",
         ).pack(anchor="w", padx=20, pady=2)
 
+        self.subtitle_ai_install_status = tk.Label(
+            self,
+            text="字幕 AI 狀態: 正在檢查...",
+            font=("Microsoft JhengHei", 10),
+            bg="#f4f4f9",
+            fg="#666666",
+            justify="left",
+            wraplength=410,
+        )
+        self.subtitle_ai_install_status.pack(anchor="w", padx=20, pady=(8, 2))
+        self.subtitle_ai_install_button = tk.Button(
+            self,
+            text="安裝字幕 AI",
+            command=self.install_subtitle_ai,
+            font=("Microsoft JhengHei", 10, "bold"),
+            bg="#1565C0",
+            fg="white",
+            activebackground="#0D47A1",
+        )
+        self.subtitle_ai_install_button.pack(anchor="w", padx=20, pady=(0, 4))
+        self.refresh_subtitle_ai_install_status()
+
         # 增加一個實體的 GUI 日誌框，用來接聽攔截到的錯誤訊息
         self.log_txt = tk.Text(self, height=8, state="disabled", bg="#222", fg="#0f0", font=("Consolas", 9))
         self.log_txt.pack(fill="both", expand=True, padx=20, pady=10)
@@ -5122,6 +5387,42 @@ class ServerApp(tk.Tk):
         enabled = not engine_debug_enabled
         self.engine_debug_var.set(enabled)
         handle_set_engine_debug({'enabled': enabled})
+
+    def refresh_subtitle_ai_install_status(self):
+        if not hasattr(self, 'subtitle_ai_install_status'):
+            return
+        state = _load_subtitle_ai_state()
+        installing = _subtitle_ai_install_thread is not None
+        ready = _subtitle_ai_python_ready()
+        if installing:
+            text = "字幕 AI 狀態: 正在安裝獨立環境，請稍候..."
+            button_text = "安裝中..."
+            button_state = "disabled"
+        elif ready:
+            text = "字幕 AI 狀態: 已安裝，可在管理頁開啟或關閉。" if not state.get('enabled') else "字幕 AI 狀態: 已安裝並開啟。"
+            button_text = "重新安裝字幕 AI"
+            button_state = "normal"
+        else:
+            text = state.get('message') or "字幕 AI 狀態: 尚未安裝。"
+            button_text = "安裝字幕 AI"
+            button_state = "normal"
+        self.subtitle_ai_install_status.config(text=text)
+        self.subtitle_ai_install_button.config(text=button_text, state=button_state)
+        self.after(3000, self.refresh_subtitle_ai_install_status)
+
+    def install_subtitle_ai(self):
+        global _subtitle_ai_install_thread
+        with _subtitle_ai_install_lock:
+            if _subtitle_ai_install_thread is not None:
+                return
+            _save_subtitle_ai_state(enabled=False, install_status='installing', message='正在安裝或重新安裝字幕 AI...')
+            _subtitle_ai_install_thread = threading.Thread(
+                target=_subtitle_ai_install_worker,
+                name='subtitle-ai-installer',
+                daemon=True,
+            )
+            _subtitle_ai_install_thread.start()
+        self.refresh_subtitle_ai_install_status()
 
     def enable_lan_access(self):
         """請求 UAC 提權建立 Windows 防火牆入站規則。"""

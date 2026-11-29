@@ -4,13 +4,21 @@ $ProjectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $VenvDir = Join-Path $ProjectDir ".subtitle-ai-venv"
 $Requirements = Join-Path $ProjectDir "requirements-subtitle-ai.txt"
 
-if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
-    throw "Python Launcher (py.exe) was not found. Install Python 3.10 and enable the launcher."
+$PythonLauncher = Get-Command py -ErrorAction SilentlyContinue
+if (-not $PythonLauncher) {
+    $Winget = Get-Command winget -ErrorAction SilentlyContinue
+    if (-not $Winget) {
+        throw "Python 3.10 and winget are unavailable. Install Python 3.10 before enabling Subtitle AI."
+    }
+    Write-Host "Python Launcher was not found. Attempting to install Python 3.10..."
+    & winget install --id Python.Python.3.10 --exact --scope user --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) { throw "Could not install Python 3.10. Check Windows permissions and network access." }
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + [Environment]::GetEnvironmentVariable("Path", "Machine")
 }
 
 & py -3.10 --version
 if ($LASTEXITCODE -ne 0) {
-    throw "Python 3.10 was not found. Install Python 3.10 before setting up subtitle AI."
+    throw "Python 3.10 is not available. Restart Windows or install Python 3.10 before retrying."
 }
 
 if (-not (Test-Path (Join-Path $VenvDir "Scripts\python.exe"))) {

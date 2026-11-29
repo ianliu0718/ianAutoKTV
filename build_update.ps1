@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 
 $ProjectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ProjectDir
-$ReleaseVersion = "v1.1.4.0"
+$ReleaseVersion = "v1.1.4.1"
 $AppName = "ianAutoKTV_Server"
 $DistRoot = Join-Path $ProjectDir "dist"
 $BuildDir = Join-Path $DistRoot "ianAutoKTV_Server"
@@ -47,6 +47,9 @@ if (-not $FrontendOnly) {
 
     Copy-Item (Join-Path $TempBuildDir "ianAutoKTV_Server.exe") $UpdateDir -Force
     Copy-Item (Join-Path $TempBuildDir "_internal") $UpdateDir -Recurse -Force
+    Copy-Item (Join-Path $ProjectDir "subtitle_worker") $UpdateDir -Recurse -Force
+    Copy-Item (Join-Path $ProjectDir "setup_subtitle_ai.ps1") $UpdateDir -Force
+    Copy-Item (Join-Path $ProjectDir "requirements-subtitle-ai.txt") $UpdateDir -Force
     Copy-Item $YtDlp $UpdateDir -Force
     $ScipySpecial = Join-Path $ProjectDir ".venv\Lib\site-packages\scipy\special\cython_special.cp38-win_amd64.pyd"
     if (Test-Path $ScipySpecial) {

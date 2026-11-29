@@ -2,16 +2,19 @@ import json
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import main
+from subtitle_worker import worker as subtitle_worker
 
 
 class SubtitleAiTests(unittest.TestCase):
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.original_songs_dir = main.SONGS_DIR
+        self.original_subtitle_ai_state_file = main.SUBTITLE_AI_STATE_FILE
         main.SONGS_DIR = self.temporary_directory.name
+        main.SUBTITLE_AI_STATE_FILE = os.path.join(self.temporary_directory.name, '.subtitle-ai-state.json')
         self.song_filename = '字幕測試-歌手-國-0001-ian.mp4'
         with open(os.path.join(main.SONGS_DIR, self.song_filename), 'wb') as song_file:
             song_file.write(b'media')
@@ -19,6 +22,7 @@ class SubtitleAiTests(unittest.TestCase):
 
     def tearDown(self):
         main.SONGS_DIR = self.original_songs_dir
+        main.SUBTITLE_AI_STATE_FILE = self.original_subtitle_ai_state_file
         self.temporary_directory.cleanup()
 
     @patch.object(main.socketio, 'emit')
@@ -70,6 +74,72 @@ class SubtitleAiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('信心分數', json.loads(response.data)['error'])
 
+    def test_normalize_ai_segments_clamps_minor_word_boundary_drift(self):
+        segments = [
+            {'text': '第一段', 'start': 0, 'end': 1, 'words': []},
+            {'text': '第二段', 'start': 1, 'end': 2, 'words': []},
+            {
+                'text': '第三段',
+                'start': 2,
+                'end': 3,
+                'words': [
+                    {'text': '第', 'start': 1.98, 'end': 2.4},
+                    {'text': '三', 'start': 2.4, 'end': 3.04},
+                ],
+            },
+        ]
+
+        normalized = main._normalize_subtitle_ai_segments(segments)
+
+        self.assertEqual(normalized[2]['words'][0]['start'], 2)
+        self.assertEqual(normalized[2]['words'][1]['end'], 3)
+
+    def test_normalize_ai_segments_keeps_lyrics_when_a_word_has_zero_duration(self):
+        segments = [{
+            'text': '我看你',
+            'start': 24.86,
+            'end': 27.08,
+            'words': [
+                {'text': '我', 'start': 24.86, 'end': 26.36},
+                {'text': '看', 'start': 26.36, 'end': 27.08},
+                {'text': '你', 'start': 27.08, 'end': 27.08},
+            ],
+        }]
+
+        normalized = main._normalize_subtitle_ai_segments(segments)
+
+        self.assertEqual(normalized[0]['text'], '我看你')
+        self.assertEqual([word['text'] for word in normalized[0]['words']], ['我', '看'])
+
+    def test_normalize_alignment_marks_invalid_segments_without_dropping_valid_lines(self):
+        segments = [
+            {'text': '第一行', 'start': 1, 'end': 2, 'words': []},
+            {'text': '第二行', 'start': 2, 'end': 2, 'words': []},
+            {'text': '第三行', 'start': 3, 'end': 4, 'words': []},
+        ]
+
+        normalized = main._normalize_subtitle_ai_segments(segments, allow_unaligned=True)
+
+        self.assertTrue(normalized[0]['aligned'])
+        self.assertFalse(normalized[1]['aligned'])
+        self.assertIsNone(normalized[1]['start'])
+        self.assertTrue(normalized[2]['aligned'])
+
+    def test_normalize_ai_segments_rejects_large_word_boundary_drift(self):
+        segments = [
+            {'text': '第一段', 'start': 0, 'end': 1, 'words': []},
+            {'text': '第二段', 'start': 1, 'end': 2, 'words': []},
+            {
+                'text': '第三段',
+                'start': 2,
+                'end': 3,
+                'words': [{'text': '字', 'start': 1.8, 'end': 3}],
+            },
+        ]
+
+        with self.assertRaisesRegex(ValueError, '第 3 段逐字時間超出歌詞範圍'):
+            main._normalize_subtitle_ai_segments(segments)
+
     @patch.object(main, '_run_subtitle_ai_for_song')
     def test_align_returns_corrected_lyrics_with_word_metadata(self, run_ai):
         run_ai.return_value = [{
@@ -80,18 +150,47 @@ class SubtitleAiTests(unittest.TestCase):
             'words': [{'text': '正確歌詞', 'start': 2.1, 'end': 2.9, 'confidence': 0.82}],
         }]
 
-        response = self.client.post('/api/subtitles/ai/align', json={
-            'song': self.song_filename,
-            'model': 'base',
-            'language': 'zh',
-            'lyrics': ['使用者校正後的歌詞'],
-        })
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=True), \
+                patch.object(main, '_load_subtitle_ai_state', return_value={'enabled': True, 'install_status': 'ready', 'message': ''}):
+            response = self.client.post('/api/subtitles/ai/align', json={
+                'song': self.song_filename,
+                'model': 'base',
+                'language': 'zh',
+                'lyrics': ['使用者校正後的歌詞'],
+            })
 
         self.assertEqual(response.status_code, 200)
         payload = json.loads(response.data)
         self.assertEqual(payload['segments'][0]['text'], '使用者校正後的歌詞')
         self.assertEqual(payload['segments'][0]['confidence'], 0.82)
+        self.assertTrue(payload['segments'][0]['aligned'])
         run_ai.assert_called_once()
+
+    @patch.object(main, '_run_subtitle_ai_for_song')
+    def test_align_keeps_unaligned_lines_identifiable_in_partial_results(self, run_ai):
+        run_ai.return_value = [
+            {'text': '第一行', 'start': 1.0, 'end': 2.0, 'words': [], 'aligned': True},
+            {'text': '第二行', 'start': None, 'end': None, 'words': [], 'aligned': False},
+            {'text': '第三行', 'start': 3.0, 'end': 4.0, 'words': [], 'aligned': True},
+        ]
+
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=True), \
+                patch.object(main, '_load_subtitle_ai_state', return_value={'enabled': True, 'install_status': 'ready', 'message': ''}):
+            response = self.client.post('/api/subtitles/ai/align', json={
+                'song': self.song_filename,
+                'model': 'base',
+                'language': 'zh',
+                'lyrics': ['使用者歌詞一', '使用者歌詞二', '使用者歌詞三'],
+            })
+
+        payload = json.loads(response.data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([segment['text'] for segment in payload['segments']], [
+            '使用者歌詞一',
+            '使用者歌詞二',
+            '使用者歌詞三',
+        ])
+        self.assertEqual([segment['aligned'] for segment in payload['segments']], [True, False, True])
 
     @patch.object(main, '_run_subtitle_ai_for_song')
     def test_transcribe_returns_recognized_segments(self, run_ai):
@@ -103,20 +202,24 @@ class SubtitleAiTests(unittest.TestCase):
             'words': [],
         }]
 
-        response = self.client.post('/api/subtitles/ai/transcribe', json={
-            'song': self.song_filename,
-            'model': 'base',
-            'language': 'zh',
-        })
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=True), \
+                patch.object(main, '_load_subtitle_ai_state', return_value={'enabled': True, 'install_status': 'ready', 'message': ''}):
+            response = self.client.post('/api/subtitles/ai/transcribe', json={
+                'song': self.song_filename,
+                'model': 'base',
+                'language': 'zh',
+            })
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(json.loads(response.data)['segments'][0]['text'], '辨識歌詞')
 
     def test_alignment_requires_nonblank_lines(self):
-        response = self.client.post('/api/subtitles/ai/align', json={
-            'song': self.song_filename,
-            'lyrics': ['第一行', ''],
-        })
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=True), \
+                patch.object(main, '_load_subtitle_ai_state', return_value={'enabled': True, 'install_status': 'ready', 'message': ''}):
+            response = self.client.post('/api/subtitles/ai/align', json={
+                'song': self.song_filename,
+                'lyrics': ['第一行', ''],
+            })
 
         self.assertEqual(response.status_code, 400)
         self.assertIn('不可空白', json.loads(response.data)['error'])
@@ -153,13 +256,19 @@ class SubtitleAiTests(unittest.TestCase):
 
         self.assertEqual(cues, [{'start': 1.0, 'end': 2.0, 'text': '一般歌詞'}])
 
-    def test_admin_page_renders_whisper_controls(self):
+    def test_admin_page_renders_unified_subtitle_ai_control(self):
         response = self.client.get('/admin')
         page = response.get_data(as_text=True)
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn('btn_subtitle_ai_transcribe', page)
-        self.assertIn('btn_subtitle_ai_align', page)
+        self.assertIn('btn_subtitle_ai_run', page)
+        self.assertIn('onclick="runManualSubtitleAi()"', page)
+        self.assertNotIn('btn_subtitle_ai_transcribe', page)
+        self.assertNotIn('btn_subtitle_ai_align', page)
+        self.assertIn('btn_subtitle_ai_open', page)
+        self.assertIn('subtitle_ai_open_reason', page)
+        self.assertIn('subtitle_ai_align_status', page)
+        self.assertLess(page.index('subtitle_ai_align_status'), page.index('btn_subtitle_ai_run'))
 
     def test_ai_status_reports_missing_optional_environment(self):
         with patch.object(main, 'SUBTITLE_AI_PYTHON', os.path.join(self.temporary_directory.name, 'missing-python.exe')):
@@ -168,7 +277,91 @@ class SubtitleAiTests(unittest.TestCase):
         payload = json.loads(response.data)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(payload['ready'])
-        self.assertIn('setup_subtitle_ai.ps1', payload['message'])
+        self.assertIn('安裝字幕 AI', payload['message'])
+
+    def test_ai_status_keeps_installed_enabled_state_when_worker_check_has_no_result(self):
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=True), \
+                patch.object(main, '_load_subtitle_ai_state', return_value={
+                    'enabled': True,
+                    'install_status': 'ready',
+                    'message': '字幕 AI 已安裝並開啟。',
+                }), \
+                patch.object(main, '_run_subtitle_ai_worker', side_effect=RuntimeError('temporary worker failure')):
+            response = self.client.get('/api/subtitles/ai/status')
+
+        payload = json.loads(response.data)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(payload['ready'])
+        self.assertTrue(payload['enabled'])
+        self.assertEqual(payload['install_status'], 'ready')
+
+    def test_run_worker_accepts_pure_json_response(self):
+        completed = main.subprocess.CompletedProcess(
+            args=['worker'],
+            returncode=0,
+            stdout='{"success": true, "segments": []}',
+            stderr='',
+        )
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=True), \
+                patch.object(main.os.path, 'isfile', return_value=True), \
+                patch.object(main.subprocess, 'run', return_value=completed):
+            response = main._run_subtitle_ai_worker('transcribe')
+
+        self.assertTrue(response['success'])
+        self.assertEqual(response['segments'], [])
+
+    def test_worker_configures_utf8_streams_for_unicode_json(self):
+        streams = [Mock(), Mock(), Mock()]
+        with patch.object(subtitle_worker.sys, 'stdin', streams[0]), \
+                patch.object(subtitle_worker.sys, 'stdout', streams[1]), \
+                patch.object(subtitle_worker.sys, 'stderr', streams[2]):
+            subtitle_worker._configure_stdio()
+
+        for stream in streams:
+            stream.reconfigure.assert_called_once_with(encoding='utf-8', errors='replace')
+
+    def test_run_worker_recovers_json_after_warning_text(self):
+        completed = main.subprocess.CompletedProcess(
+            args=['worker'],
+            returncode=0,
+            stdout='warning text\n{"success": true, "segments": [{"text": "歌詞"}]}',
+            stderr='',
+        )
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=True), \
+                patch.object(main.os.path, 'isfile', return_value=True), \
+                patch.object(main.subprocess, 'run', return_value=completed):
+            response = main._run_subtitle_ai_worker('transcribe')
+
+        self.assertTrue(response['success'])
+        self.assertEqual(response['segments'][0]['text'], '歌詞')
+
+    def test_ai_open_requires_installed_environment(self):
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=False):
+            response = self.client.post(
+                '/api/subtitles/ai/open',
+                json={'enabled': True},
+                environ_overrides={'REMOTE_ADDR': '127.0.0.1'},
+            )
+
+        payload = json.loads(response.data)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('請先完成', payload['error'])
+
+    def test_ai_open_and_close_persist_state(self):
+        with patch.object(main, '_subtitle_ai_python_ready', return_value=True):
+            open_response = self.client.post(
+                '/api/subtitles/ai/open',
+                json={'enabled': True},
+                environ_overrides={'REMOTE_ADDR': '127.0.0.1'},
+            )
+            close_response = self.client.post(
+                '/api/subtitles/ai/open',
+                json={'enabled': False},
+                environ_overrides={'REMOTE_ADDR': '127.0.0.1'},
+            )
+
+        self.assertTrue(json.loads(open_response.data)['enabled'])
+        self.assertFalse(json.loads(close_response.data)['enabled'])
 
     def test_external_vtt_inline_timestamps_are_available_as_word_timings(self):
         cues = main.parse_vtt_cues(
