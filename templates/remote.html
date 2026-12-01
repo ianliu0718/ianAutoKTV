@@ -371,6 +371,10 @@
             font-size: 13px;
         }
 
+        .nas-library-pagination[hidden] {
+            display: none;
+        }
+
         .nas-library-page-controls {
             display: grid;
             grid-template-columns: 76px minmax(0, 1fr) 76px;
@@ -1664,6 +1668,8 @@
         let sortedSongMetadata = [];
         let songPlayCounts = {};
         let songSortModeIndex = 0;
+        let localSongPageOffset = 0;
+        let localSongResultCount = 0;
         let songAudioExceptions = {};
         let subtitleSongs = new Set();
         let currentKey = 0;
@@ -2711,6 +2717,7 @@
 
         function refreshSongLibraryForFilters() {
             if (!cloudMode) {
+                localSongPageOffset = 0;
                 filter();
                 return;
             }
@@ -2787,13 +2794,17 @@
                     && (!selectedAffiliations.size || selectedAffiliations.has(metadata.affiliation));
             });
             const sortedMatchingSongs = sortSongEntries(matchingSongs);
-            const searchActive = Boolean(key);
-            const visibleLimit = cloudMode
-                ? NAS_LIBRARY_PAGE_SIZE
-                : searchActive
-                    ? NAS_LIBRARY_SEARCH_VISIBLE_LIMIT
-                    : NAS_LIBRARY_VISIBLE_LIMIT;
-            const visibleSongs = sortedMatchingSongs.slice(0, visibleLimit);
+            if (!cloudMode) {
+                localSongResultCount = sortedMatchingSongs.length;
+                const lastPageOffset = Math.max(
+                    0,
+                    Math.ceil(localSongResultCount / NAS_LIBRARY_PAGE_SIZE) - 1
+                ) * NAS_LIBRARY_PAGE_SIZE;
+                localSongPageOffset = Math.min(localSongPageOffset, lastPageOffset);
+            }
+            const visibleLimit = NAS_LIBRARY_PAGE_SIZE;
+            const visibleStart = cloudMode ? 0 : localSongPageOffset;
+            const visibleSongs = sortedMatchingSongs.slice(visibleStart, visibleStart + visibleLimit);
             const rows = visibleSongs.map(({ filename: s, source, song }) => {
                 const nasSong = source === 'nas' ? song : null;
                 const encodedSourceId = encodeURIComponent(song.id || s);
@@ -2862,15 +2873,13 @@
                     row.append(main);
                     list.replaceChildren(row);
                 }
+                renderNasLibraryPagination();
                 return;
             }
-            const countRow = sortedMatchingSongs.length > visibleSongs.length
-                ? `<li class="song-row"><span class="song-main"><span class="song-name">找到 ${sortedMatchingSongs.length} 首，已顯示前 ${visibleSongs.length} 首；請使用搜尋縮小範圍。</span></span></li>`
-                : '';
             const warningRow = nasLibraryPartialWarning
                 ? `<li class="song-row"><span class="song-main"><span class="song-name">${nasLibraryPartialWarning}</span></span><button class="song-btn" type="button" onclick="retryFailedNasLibrary()">重新讀取失敗項目</button></li>`
                 : '';
-            list.innerHTML = warningRow + countRow + rows.join('');
+            list.innerHTML = warningRow + rows.join('');
             if (cloudMode && nasLibrarySearchError) {
                 const row = document.createElement('li');
                 row.className = 'song-row';
@@ -2895,6 +2904,7 @@
                 row.textContent = '完整 NAS 歌庫中沒有符合條件的歌曲。';
                 list.appendChild(row);
             }
+            renderNasLibraryPagination();
         }
 
         function updateDownloadProgressUI(filename, progress) {
@@ -3093,8 +3103,7 @@
         const NAS_DOWNLOAD_START_TIMEOUT_MS = 15000;
         const NAS_DOWNLOAD_STATUS_TIMEOUT_MS = 10000;
         const NAS_LIBRARY_PAGE_SIZE = 20;
-        const NAS_LIBRARY_VISIBLE_LIMIT = 120;
-        const NAS_LIBRARY_SEARCH_VISIBLE_LIMIT = 500;
+        const NAS_LIBRARY_PAGE_JUMP_WINDOW = 5;
 
         function renderNasLibraryPagination() {
             const container = document.getElementById('nas-library-pagination');
@@ -3105,39 +3114,54 @@
             const pageJumps = document.getElementById('nas-library-page-jumps');
             const list = document.getElementById('list');
             if (!container || !status || !statusText || !previous || !next || !pageJumps) return;
-            const showPager = cloudMode && (
-                nasLibrarySearchActive
-                || nasLibraryPageOffset > 0
-                || nasLibraryHasMore
-            );
+            const songTotal = cloudMode
+                ? (nasLibrarySearchActive ? nasLibraryResultCount : nasLibrarySongTotalCount)
+                : localSongResultCount;
+            const pageOffset = cloudMode ? nasLibraryPageOffset : localSongPageOffset;
+            const pageSongCount = cloudMode
+                ? nasLibrarySongs.length
+                : Math.min(NAS_LIBRARY_PAGE_SIZE, Math.max(0, songTotal - pageOffset));
+            const showPager = cloudMode
+                ? nasLibrarySearchActive || nasLibraryPageOffset > 0 || nasLibraryHasMore
+                : songTotal > NAS_LIBRARY_PAGE_SIZE;
             container.hidden = !showPager;
             if (list) {
                 list.classList.toggle('nas-library-page-layout', showPager);
                 list.style.minHeight = '';
             }
             if (!showPager) return;
-            const pageNumber = Math.floor(nasLibraryPageOffset / NAS_LIBRARY_PAGE_SIZE) + 1;
-            const visibleStart = nasLibraryPageOffset + 1;
-            const visibleEnd = nasLibraryPageOffset + nasLibrarySongs.length;
-            const songTotal = nasLibrarySearchActive
-                ? nasLibraryResultCount
-                : nasLibrarySongTotalCount;
-            if (nasLibrarySearchActive && !nasLibrarySearchLoading && songTotal === 0) {
+            const pageNumber = Math.floor(pageOffset / NAS_LIBRARY_PAGE_SIZE) + 1;
+            const visibleStart = pageOffset + 1;
+            const visibleEnd = pageOffset + pageSongCount;
+            if (cloudMode && nasLibrarySearchActive && !nasLibrarySearchLoading && songTotal === 0) {
                 statusText.textContent = `第 ${pageNumber} 頁 · 搜尋結果 0 首`;
             } else if (songTotal > 0) {
-                const pageEnd = nasLibrarySongs.length
+                const pageEnd = pageSongCount
                     ? visibleEnd
-                    : Math.min(nasLibraryPageOffset + NAS_LIBRARY_PAGE_SIZE, songTotal);
+                    : Math.min(pageOffset + NAS_LIBRARY_PAGE_SIZE, songTotal);
                 statusText.textContent = `第 ${pageNumber} 頁 · ${visibleStart}–${pageEnd} / ${songTotal} 首`;
             } else {
                 statusText.textContent = `第 ${pageNumber} 頁 · 歌曲載入中…`;
             }
-            previous.disabled = nasLibraryPageRequestActive || nasLibraryPageOffset <= 0;
-            next.disabled = nasLibraryPageRequestActive || !nasLibraryHasMore;
-            next.textContent = nasLibraryPageRequestActive ? '載入中…' : '下一頁';
+            previous.disabled = cloudMode
+                ? nasLibraryPageRequestActive || pageOffset <= 0
+                : pageOffset <= 0;
+            next.disabled = cloudMode
+                ? nasLibraryPageRequestActive || !nasLibraryHasMore
+                : pageOffset + NAS_LIBRARY_PAGE_SIZE >= songTotal;
+            next.textContent = cloudMode && nasLibraryPageRequestActive ? '載入中…' : '下一頁';
             const totalPages = Math.ceil(songTotal / NAS_LIBRARY_PAGE_SIZE);
-            const firstPage = Math.max(1, pageNumber - 5);
-            const lastPage = Math.min(totalPages, pageNumber + 5);
+            const firstPage = Math.max(
+                1,
+                Math.min(
+                    pageNumber - Math.floor(NAS_LIBRARY_PAGE_JUMP_WINDOW / 2),
+                    totalPages - NAS_LIBRARY_PAGE_JUMP_WINDOW + 1
+                )
+            );
+            const lastPage = Math.min(
+                totalPages,
+                firstPage + NAS_LIBRARY_PAGE_JUMP_WINDOW - 1
+            );
             pageJumps.replaceChildren();
             for (let targetPage = firstPage; targetPage <= lastPage; targetPage += 1) {
                 const button = document.createElement('button');
@@ -3157,21 +3181,36 @@
         }
 
         function jumpNasLibraryPage(pageNumber) {
-            if (nasLibraryPageRequestActive || !Number.isInteger(pageNumber) || pageNumber < 1) return;
-            const currentPage = Math.floor(nasLibraryPageOffset / NAS_LIBRARY_PAGE_SIZE) + 1;
+            if ((cloudMode && nasLibraryPageRequestActive) || !Number.isInteger(pageNumber) || pageNumber < 1) return;
+            const currentOffset = cloudMode ? nasLibraryPageOffset : localSongPageOffset;
+            const currentPage = Math.floor(currentOffset / NAS_LIBRARY_PAGE_SIZE) + 1;
             if (pageNumber === currentPage) return;
-            const totalPages = Math.ceil(
-                (nasLibrarySearchActive ? nasLibraryResultCount : nasLibrarySongTotalCount)
-                / NAS_LIBRARY_PAGE_SIZE
-            );
+            const songTotal = cloudMode
+                ? (nasLibrarySearchActive ? nasLibraryResultCount : nasLibrarySongTotalCount)
+                : localSongResultCount;
+            const totalPages = Math.ceil(songTotal / NAS_LIBRARY_PAGE_SIZE);
             if (pageNumber > totalPages) return;
             const targetOffset = (pageNumber - 1) * NAS_LIBRARY_PAGE_SIZE;
+            if (!cloudMode) {
+                localSongPageOffset = targetOffset;
+                filter();
+                return;
+            }
             nasLibraryPageHistory = Array.from({ length: pageNumber }, (_, index) => index * NAS_LIBRARY_PAGE_SIZE);
             nasLibraryPageTransitionDirection = pageNumber > currentPage ? 1 : -1;
             loadNasLibrary(false, targetOffset);
         }
 
         function changeNasLibraryPage(direction) {
+            if (!cloudMode) {
+                const totalPages = Math.ceil(localSongResultCount / NAS_LIBRARY_PAGE_SIZE);
+                const currentPage = Math.floor(localSongPageOffset / NAS_LIBRARY_PAGE_SIZE) + 1;
+                const targetPage = Math.max(1, Math.min(totalPages, currentPage + Math.sign(direction)));
+                if (targetPage === currentPage) return;
+                localSongPageOffset = (targetPage - 1) * NAS_LIBRARY_PAGE_SIZE;
+                filter();
+                return;
+            }
             if (nasLibraryPageRequestActive) return;
             if (direction < 0) {
                 if (nasLibraryPageHistory.length <= 1) return;
